@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: homeartifact
+      POSTGRES_PASSWORD: homeartifact
+      POSTGRES_DB: homeartifact
+    ports:
+      - "5432:5432"
+    volumes:
+      - homeartifact_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homeartifact -d homeartifact"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: homeartifact:local
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://homeartifact:homeartifact@db:5432/homeartifact
+      PUBLIC_BASE_URL: http://localhost:3000
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+
+  collab:
+    image: homeartifact:local
+    build: .
+    command: ["node", "scripts/collab.mjs"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://homeartifact:homeartifact@db:5432/homeartifact
+      PUBLIC_BASE_URL: http://localhost:3000
+      COLLAB_PORT: "1234"
+    ports:
+      - "1234:1234"
+
+volumes:
+  homeartifact_db:

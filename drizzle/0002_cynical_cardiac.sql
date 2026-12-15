@@ -1,0 +1,1 @@
+ALTER TABLE "pats" ALTER COLUMN "scopes" SET DEFAULT '["artifacts:read","artifacts:create","artifacts:update","artifacts:publish","comments:read","comments:write"]'::jsonb;
