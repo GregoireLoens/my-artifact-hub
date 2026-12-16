@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { assertSameOrigin, optionalSession } from "@/lib/auth";
 import { publicUrl } from "@/lib/env";
+import { assertCsrf } from "@/lib/csrf";
 import {
   createAuthorizationCode,
   findOAuthClient,
@@ -22,11 +23,12 @@ function append(uri: string, values: Record<string, string>): string {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    const form = await request.formData();
+    assertCsrf(request, String(form.get("_csrf") ?? ""));
     const session = await optionalSession();
     if (!session) {
       return NextResponse.redirect(publicUrl("/login"), 303);
     }
-    const form = await request.formData();
     const clientId = String(form.get("client_id") ?? "");
     const redirectUri = String(form.get("redirect_uri") ?? "");
     const state = String(form.get("state") ?? "");

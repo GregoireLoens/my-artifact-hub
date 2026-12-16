@@ -3,15 +3,16 @@ import { assertSameOrigin } from "@/lib/auth";
 import { requireRequestAuth } from "@/lib/api-auth";
 import { apiError, serializeArtifact } from "@/lib/http";
 import { validateCreateInput } from "@/domain/artifact";
-import { createArtifact, listArtifacts } from "@/lib/repository";
+import { createArtifact, listArtifactsForUser } from "@/lib/repository";
+import { assertCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const { workspace } = await requireRequestAuth(request);
-    const rows = await listArtifacts(workspace.id);
+    const { user, workspace } = await requireRequestAuth(request);
+    const rows = await listArtifactsForUser(workspace.id, user.id);
     return NextResponse.json({
       artifacts: rows.map((artifact) => ({
         id: artifact.id,
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    assertCsrf(request);
     const { user, workspace } = await requireRequestAuth(request);
     const input = validateCreateInput(await request.json());
     const result = await createArtifact({

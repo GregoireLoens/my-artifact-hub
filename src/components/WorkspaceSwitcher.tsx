@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useRouter } from "next/navigation";
 
 type WorkspaceOption = { id: string; name: string; role: string };
@@ -15,7 +17,7 @@ export function WorkspaceSwitcher({
 
   async function change(workspaceId: string) {
     if (!workspaceId || workspaceId === currentId) return;
-    const response = await fetch("/api/workspaces/active", {
+    const response = await apiFetch("/api/workspaces/active", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ workspaceId }),

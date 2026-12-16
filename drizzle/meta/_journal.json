@@ -36,6 +36,13 @@
       "when": 1797353315758,
       "tag": "0004_giant_ted_forrester",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797451510835,
+      "tag": "0005_steep_mac_gargan",
+      "breakpoints": true
     }
   ]
 }

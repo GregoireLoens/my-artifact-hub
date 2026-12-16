@@ -1,6 +1,7 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  artifactShares,
   artifactVersions,
   artifacts,
   auditEvents,
@@ -583,6 +584,107 @@ export async function updateArtifact(input: {
   });
 }
 
+export async function listArtifactShares(workspaceId: string, artifactId: string) {
+  const db = getDb();
+  const owned = await getArtifact(workspaceId, artifactId);
+  if (!owned) throw new NotFoundError("Artifact not found");
+  return db
+    .select({
+      id: artifactShares.id,
+      userId: artifactShares.userId,
+      email: users.email,
+      displayName: users.displayName,
+      role: artifactShares.role,
+      createdAt: artifactShares.createdAt,
+    })
+    .from(artifactShares)
+    .innerJoin(users, eq(artifactShares.userId, users.id))
+    .where(eq(artifactShares.artifactId, artifactId))
+    .orderBy(artifactShares.createdAt);
+}
+
+export async function shareArtifactWithMember(input: {
+  workspaceId: string;
+  artifactId: string;
+  email: string;
+  role: "viewer" | "commenter" | "contributor" | "editor";
+  actorId: string;
+}) {
+  const db = getDb();
+  const owned = await getArtifact(input.workspaceId, input.artifactId);
+  if (!owned) throw new NotFoundError("Artifact not found");
+  const member = await db
+    .select({ user: users, membership: memberships })
+    .from(users)
+    .innerJoin(
+      memberships,
+      and(eq(memberships.userId, users.id), eq(memberships.workspaceId, input.workspaceId)),
+    )
+    .where(eq(users.email, input.email.trim().toLowerCase()))
+    .limit(1);
+  if (!member[0]) throw new NotFoundError("No workspace member with this email");
+  const userId = member[0].user.id;
+  if (userId === input.actorId && owned.artifact.ownerId === userId) {
+    throw new NotFoundError("The owner already has full access");
+  }
+  const [share] = await db
+    .insert(artifactShares)
+    .values({
+      artifactId: input.artifactId,
+      userId,
+      role: input.role,
+      createdBy: input.actorId,
+    })
+    .onConflictDoUpdate({
+      target: [artifactShares.artifactId, artifactShares.userId],
+      set: { role: input.role },
+    })
+    .returning();
+  await db.insert(auditEvents).values({
+    workspaceId: input.workspaceId,
+    actorId: input.actorId,
+    actorType: "user",
+    action: "artifact.member_shared",
+    resourceType: "artifact",
+    resourceId: input.artifactId,
+    metadata: { userId, role: input.role },
+  });
+  return share;
+}
+
+export async function removeArtifactShare(input: {
+  workspaceId: string;
+  artifactId: string;
+  userId: string;
+  actorId: string;
+}) {
+  const db = getDb();
+  const owned = await getArtifact(input.workspaceId, input.artifactId);
+  if (!owned) throw new NotFoundError("Artifact not found");
+  await db
+    .delete(artifactShares)
+    .where(and(eq(artifactShares.artifactId, input.artifactId), eq(artifactShares.userId, input.userId)));
+  await db.insert(auditEvents).values({
+    workspaceId: input.workspaceId,
+    actorId: input.actorId,
+    actorType: "user",
+    action: "artifact.member_unshared",
+    resourceType: "artifact",
+    resourceId: input.artifactId,
+    metadata: { userId: input.userId },
+  });
+}
+
+export async function getArtifactShareRole(artifactId: string, userId: string): Promise<string | null> {
+  const db = getDb();
+  const rows = await db
+    .select({ role: artifactShares.role })
+    .from(artifactShares)
+    .where(and(eq(artifactShares.artifactId, artifactId), eq(artifactShares.userId, userId)))
+    .limit(1);
+  return rows[0]?.role ?? null;
+}
+
 export async function listComments(workspaceId: string, artifactId: string) {
   const db = getDb();
   const owned = await getArtifact(workspaceId, artifactId);
@@ -591,6 +693,7 @@ export async function listComments(workspaceId: string, artifactId: string) {
     .select({
       id: comments.id,
       body: comments.body,
+      anchor: comments.anchor,
       createdAt: comments.createdAt,
       resolvedAt: comments.resolvedAt,
       authorName: users.displayName,
@@ -630,6 +733,7 @@ export async function createComment(input: {
   artifactId: string;
   authorId: string;
   body: string;
+  anchor?: unknown;
 }) {
   const db = getDb();
   const owned = await getArtifact(input.workspaceId, input.artifactId);
@@ -640,6 +744,7 @@ export async function createComment(input: {
       artifactId: input.artifactId,
       authorId: input.authorId,
       body: input.body.trim(),
+      anchor: input.anchor ?? null,
     })
     .returning();
   await db.insert(auditEvents).values({
@@ -715,6 +820,28 @@ export async function listArtifacts(workspaceId: string): Promise<Artifact[]> {
     .select()
     .from(artifacts)
     .where(and(eq(artifacts.workspaceId, workspaceId), isNull(artifacts.deletedAt)))
+    .orderBy(desc(artifacts.updatedAt));
+}
+
+export async function listArtifactsForUser(workspaceId: string, userId: string): Promise<Artifact[]> {
+  const db = getDb();
+  const membership = await getMembership(userId, workspaceId);
+  const base = and(eq(artifacts.workspaceId, workspaceId), isNull(artifacts.deletedAt));
+  if (membership && (membership.role === "owner" || membership.role === "admin")) {
+    return db.select().from(artifacts).where(base).orderBy(desc(artifacts.updatedAt));
+  }
+  const shares = await db
+    .select({ artifactId: artifactShares.artifactId })
+    .from(artifactShares)
+    .where(eq(artifactShares.userId, userId));
+  const sharedIds = shares.map((share) => share.artifactId);
+  const access = sharedIds.length
+    ? or(eq(artifacts.ownerId, userId), inArray(artifacts.id, sharedIds))
+    : eq(artifacts.ownerId, userId);
+  return db
+    .select()
+    .from(artifacts)
+    .where(and(base, access))
     .orderBy(desc(artifacts.updatedAt));
 }
 

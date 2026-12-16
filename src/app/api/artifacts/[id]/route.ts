@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { assertSameOrigin } from "@/lib/auth";
 import { requireRequestAuth } from "@/lib/api-auth";
 import { apiError, serializeArtifact } from "@/lib/http";
-import { canManageArtifact } from "@/lib/access";
+import { requireArtifactPermission, roleAllows } from "@/lib/access";
 import { validateUpdateInput } from "@/domain/artifact";
+import { assertCsrf } from "@/lib/csrf";
 import {
-  ForbiddenError,
   getArtifact,
   listShareLinks,
   listVersions,
@@ -20,24 +20,29 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, context: Context) {
   try {
-    const { workspace } = await requireRequestAuth(request);
+    const { user, workspace } = await requireRequestAuth(request);
     const { id } = await context.params;
-    const result = await getArtifact(workspace.id, id);
-    if (!result) {
-      return NextResponse.json(
-        { error: { code: "not_found", message: "Artifact not found" } },
-        { status: 404 },
-      );
-    }
+    const { artifact: result, role } = await requireArtifactPermission({
+      userId: user.id,
+      workspaceId: workspace.id,
+      artifactId: id,
+      permission: "view",
+    });
     const [versions, shares] = await Promise.all([
       listVersions(workspace.id, id),
-      listShareLinks(workspace.id, id),
+      roleAllows(role, "manage") ? listShareLinks(workspace.id, id) : Promise.resolve([]),
     ]);
     return NextResponse.json({
       artifact: serializeArtifact(result),
       content: result.version.content,
       versions,
       shares,
+      role,
+      permissions: {
+        comment: roleAllows(role, "comment"),
+        edit: roleAllows(role, "edit"),
+        manage: roleAllows(role, "manage"),
+      },
     });
   } catch (error) {
     return apiError(error);
@@ -47,15 +52,15 @@ export async function GET(request: Request, context: Context) {
 export async function PATCH(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
+    assertCsrf(request);
     const { user, workspace } = await requireRequestAuth(request);
     const { id } = await context.params;
-    const current = await getArtifact(workspace.id, id);
-    if (!current) {
-      return NextResponse.json({ error: { code: "not_found" } }, { status: 404 });
-    }
-    if (!(await canManageArtifact({ userId: user.id, workspaceId: workspace.id, ownerId: current.artifact.ownerId }))) {
-      throw new ForbiddenError("You cannot edit this artifact.");
-    }
+    await requireArtifactPermission({
+      userId: user.id,
+      workspaceId: workspace.id,
+      artifactId: id,
+      permission: "edit",
+    });
     const input = validateUpdateInput(await request.json());
     const result = await updateArtifact({
       artifactId: id,
@@ -80,15 +85,20 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
+    assertCsrf(request);
     const { user, workspace } = await requireRequestAuth(request);
     const { id } = await context.params;
     const current = await getArtifact(workspace.id, id);
     if (!current) {
       return NextResponse.json({ error: { code: "not_found" } }, { status: 404 });
     }
-    if (!(await canManageArtifact({ userId: user.id, workspaceId: workspace.id, ownerId: current.artifact.ownerId }))) {
-      throw new ForbiddenError("You cannot delete this artifact.");
-    }
+    await requireArtifactPermission({
+      userId: user.id,
+      workspaceId: workspace.id,
+      artifactId: id,
+      permission: "manage",
+      artifact: current,
+    });
     await softDeleteArtifact({ workspaceId: workspace.id, artifactId: id, actorId: user.id });
     return NextResponse.json({ ok: true });
   } catch (error) {

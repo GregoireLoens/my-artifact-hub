@@ -1,3 +1,5 @@
+import { checkRateLimit, getClientKey, rateLimitResponse } from "@/lib/rate-limit";
+import { env } from "@/lib/env";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "@/lib/http";
@@ -12,6 +14,24 @@ const schema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const limit = checkRateLimit(`oauth-register:${getClientKey(request)}`, 20, 60 * 1000);
+    if (!limit.ok) return rateLimitResponse(limit);
+    const config = env();
+    if (!config.OAUTH_DCR_ENABLED) {
+      return NextResponse.json(
+        { error: "access_denied", error_description: "Dynamic client registration is disabled." },
+        { status: 403 },
+      );
+    }
+    if (
+      config.OAUTH_DCR_TOKEN &&
+      request.headers.get("authorization") !== `Bearer ${config.OAUTH_DCR_TOKEN}`
+    ) {
+      return NextResponse.json(
+        { error: "invalid_token", error_description: "DCR registration token required." },
+        { status: 401 },
+      );
+    }
     const body = schema.parse(await request.json());
     const client = await registerOAuthClient({
       clientName: body.client_name,

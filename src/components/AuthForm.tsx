@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,7 +24,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "register"; next?: st
         : {}),
     };
     try {
-      const response = await fetch(`/api/auth/${mode}`, {
+      const response = await apiFetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { optionalSession } from "@/lib/auth";
 import { env, publicUrl } from "@/lib/env";
 import { findOAuthClient, parseScopes, validateRedirectUri } from "@/lib/oauth";
+import { csrfTokenFromCookies } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
   }
 
   const scopes = parseScopes(scope);
+  const csrf = await csrfTokenFromCookies();
   const base = env().PUBLIC_BASE_URL.replace(/\/$/, "");
 
   return (
@@ -89,6 +91,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
           your password or session cookie.
         </p>
         <form action="/api/oauth/authorize" method="post" className="actions">
+          <input type="hidden" name="_csrf" value={csrf ?? ""} />
           <input type="hidden" name="client_id" value={clientId} />
           <input type="hidden" name="redirect_uri" value={redirectUri} />
           <input type="hidden" name="response_type" value="code" />

@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useEffect, useState } from "react";
 
 type Pat = {
@@ -31,7 +33,7 @@ export function PatPanel({ initialTokens }: { initialTokens: Pat[] }) {
     setError(null);
     setRawToken(null);
     try {
-      const response = await fetch("/api/pat", {
+      const response = await apiFetch("/api/pat", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ name }),
@@ -72,7 +74,7 @@ export function PatPanel({ initialTokens }: { initialTokens: Pat[] }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/pat/${id}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/pat/${id}`, { method: "DELETE" });
       if (!response.ok) {
         const data = await response.json();
         setError(data?.error?.message ?? "Could not revoke the token.");

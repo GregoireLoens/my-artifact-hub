@@ -105,9 +105,9 @@ La V1 doit permettre à un agent MCP externe de créer un artefact, à un humain
 | E7-S1 | Isolation des artefacts HTML | `sandbox="allow-scripts"` sans same-origin | Fait |
 | E7-S2 | Hash des tokens et sessions | Aucun token brut en base | Fait |
 | E7-S3 | Validation Zod de toutes les entrées | Erreurs 400 structurées | Fait |
-| E7-S4 | Protection CSRF de base | Vérification d'origine sur les mutations navigateur | Partiel |
+| E7-S4 | Protection CSRF de base | Cookie double-submit + en-tête/formulaire et vérification d'origine | Fait |
 | E7-S5 | `noindex` public | Métadonnées et `robots.txt` | Fait |
-| E7-S6 | Tests de conflit et d'isolation | Tests automatisés | Partiel |
+| E7-S6 | Tests de conflit et d'isolation | Tests automatisés (unitaires, E2E Playwright, smoke MCP) | Fait |
 
 ### E8 — Administration minimale
 

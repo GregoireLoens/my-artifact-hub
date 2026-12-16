@@ -1,3 +1,4 @@
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import {
   ContentValidationError,
@@ -6,18 +7,21 @@ import {
   validateUpdateInput,
 } from "@/domain/artifact";
 import {
+  ForbiddenError,
+  NotFoundError,
   authenticatePat,
   createArtifact,
   createComment,
   createShareLink,
-  getArtifact,
-  listArtifacts,
+  listArtifactsForUser,
   listComments,
   listVersions,
   updateArtifact,
 } from "@/lib/repository";
 import { authenticateOAuthToken } from "@/lib/oauth";
-import { canManageArtifact } from "@/lib/access";
+import { requireArtifactPermission } from "@/lib/access";
+import { commentAnchorSchema } from "@/domain/comment";
+import { ZodError } from "zod";
 import { shareUrl, serializeArtifact } from "@/lib/http";
 import { publicUrl } from "@/lib/env";
 
@@ -158,6 +162,19 @@ const tools = [
       properties: {
         artifactId: { type: "string", minLength: 1 },
         body: { type: "string", minLength: 1, maxLength: 2000 },
+        anchor: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind"],
+          properties: {
+            kind: { type: "string", enum: ["text_range", "block", "slide_object", "page"] },
+            from: { type: "integer", minimum: 0 },
+            to: { type: "integer", minimum: 0 },
+            blockId: { type: "string", minLength: 1, maxLength: 200 },
+            slideIndex: { type: "integer", minimum: 0 },
+            quote: { type: "string", maxLength: 500 },
+          },
+        },
       },
     },
   },
@@ -196,6 +213,18 @@ function errorResult(error: unknown) {
   if (error instanceof ContentValidationError) {
     return textResult(
       { error: { code: "invalid_input", message: error.message } },
+      true,
+    );
+  }
+  if (error instanceof ForbiddenError) {
+    return textResult({ error: { code: "forbidden", message: error.message } }, true);
+  }
+  if (error instanceof NotFoundError) {
+    return textResult({ error: { code: "not_found", message: error.message } }, true);
+  }
+  if (error instanceof ZodError) {
+    return textResult(
+      { error: { code: "invalid_input", message: error.issues[0]?.message ?? "Invalid input" } },
       true,
     );
   }
@@ -242,6 +271,9 @@ export async function POST(request: Request) {
       },
     );
   }
+
+  const limit = checkRateLimit(`mcp:${auth.user.id}`, 600, 60 * 1000);
+  if (!limit.ok) return rateLimitResponse(limit);
 
   let body: RpcRequest;
   try {
@@ -365,7 +397,7 @@ export async function POST(request: Request) {
         });
       }
       case "artifact_list": {
-        const rows = await listArtifacts(auth.workspace.id);
+        const rows = await listArtifactsForUser(auth.workspace.id, auth.user.id);
         return NextResponse.json({
           jsonrpc: "2.0",
           id,
@@ -384,8 +416,12 @@ export async function POST(request: Request) {
       }
       case "artifact_get": {
         const artifactId = String(args.artifactId ?? "");
-        const result = await getArtifact(auth.workspace.id, artifactId);
-        if (!result) throw new Error("NOT_FOUND");
+        const { artifact: result } = await requireArtifactPermission({
+          userId: auth.user.id,
+          workspaceId: auth.workspace.id,
+          artifactId,
+          permission: "view",
+        });
         return NextResponse.json({
           jsonrpc: "2.0",
           id,
@@ -398,15 +434,12 @@ export async function POST(request: Request) {
       case "artifact_update": {
         const input = validateUpdateInput(args);
         const artifactId = String(args.artifactId ?? "");
-        const current = await getArtifact(auth.workspace.id, artifactId);
-        if (!current) throw new Error("NOT_FOUND");
-        if (!(await canManageArtifact({ userId: auth.user.id, workspaceId: auth.workspace.id, ownerId: current.artifact.ownerId }))) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: textResult({ error: { code: "forbidden", message: "You cannot edit this artifact." } }, true),
-          });
-        }
+        await requireArtifactPermission({
+          userId: auth.user.id,
+          workspaceId: auth.workspace.id,
+          artifactId,
+          permission: "edit",
+        });
         const result = await updateArtifact({
           artifactId,
           workspaceId: auth.workspace.id,
@@ -429,6 +462,12 @@ export async function POST(request: Request) {
       }
       case "artifact_versions_list": {
         const artifactId = String(args.artifactId ?? "");
+        await requireArtifactPermission({
+          userId: auth.user.id,
+          workspaceId: auth.workspace.id,
+          artifactId,
+          permission: "view",
+        });
         return NextResponse.json({
           jsonrpc: "2.0",
           id,
@@ -437,15 +476,12 @@ export async function POST(request: Request) {
       }
       case "artifact_publish": {
         const artifactId = String(args.artifactId ?? "");
-        const current = await getArtifact(auth.workspace.id, artifactId);
-        if (!current) throw new Error("NOT_FOUND");
-        if (!(await canManageArtifact({ userId: auth.user.id, workspaceId: auth.workspace.id, ownerId: current.artifact.ownerId }))) {
-          return NextResponse.json({
-            jsonrpc: "2.0",
-            id,
-            result: textResult({ error: { code: "forbidden", message: "You cannot share this artifact." } }, true),
-          });
-        }
+        await requireArtifactPermission({
+          userId: auth.user.id,
+          workspaceId: auth.workspace.id,
+          artifactId,
+          permission: "manage",
+        });
         const versionMode = args.versionMode === "snapshot" ? "snapshot" : "live";
         const share = await createShareLink({
           workspaceId: auth.workspace.id,
@@ -467,6 +503,12 @@ export async function POST(request: Request) {
       }
       case "artifact_comment_list": {
         const artifactId = String(args.artifactId ?? "");
+        await requireArtifactPermission({
+          userId: auth.user.id,
+          workspaceId: auth.workspace.id,
+          artifactId,
+          permission: "view",
+        });
         return NextResponse.json({
           jsonrpc: "2.0",
           id,
@@ -475,15 +517,23 @@ export async function POST(request: Request) {
       }
       case "artifact_comment_create": {
         const artifactId = String(args.artifactId ?? "");
+        await requireArtifactPermission({
+          userId: auth.user.id,
+          workspaceId: auth.workspace.id,
+          artifactId,
+          permission: "comment",
+        });
         const body = String(args.body ?? "").trim();
         if (!body || body.length > 2000) {
           throw new ContentValidationError("Comment body must be between 1 and 2000 characters.");
         }
+        const anchor = args.anchor == null ? undefined : commentAnchorSchema.parse(args.anchor);
         const comment = await createComment({
           workspaceId: auth.workspace.id,
           artifactId,
           authorId: auth.user.id,
           body,
+          anchor,
         });
         return NextResponse.json({
           jsonrpc: "2.0",

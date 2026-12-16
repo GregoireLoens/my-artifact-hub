@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -12,7 +14,7 @@ export function DeleteArtifactButton({ artifactId }: { artifactId: string }) {
       return;
     }
     setBusy(true);
-    const response = await fetch(`/api/artifacts/${artifactId}`, { method: "DELETE" });
+    const response = await apiFetch(`/api/artifacts/${artifactId}`, { method: "DELETE" });
     if (response.ok) {
       router.push("/");
       router.refresh();

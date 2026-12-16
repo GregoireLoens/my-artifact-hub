@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { ContentValidationError, VersionConflictError } from "@/domain/artifact";
 import { ForbiddenError, NotFoundError, UnauthorizedError } from "@/lib/repository";
 import { publicUrl } from "@/lib/env";
+import { CsrfError } from "@/lib/csrf";
 
 export function json(data: unknown, init?: ResponseInit) {
   return NextResponse.json(data, init);
@@ -54,6 +55,12 @@ export function apiError(error: unknown): NextResponse {
         },
       },
       { status: 400 },
+    );
+  }
+  if (error instanceof CsrfError) {
+    return NextResponse.json(
+      { error: { code: "csrf_invalid", message: "CSRF token missing or invalid." } },
+      { status: 403 },
     );
   }
   if (error instanceof Error && error.message === "INVALID_ORIGIN") {

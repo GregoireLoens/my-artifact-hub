@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { optionalSession } from "@/lib/auth";
 import { findWorkspaceInvitation } from "@/lib/repository";
+import { csrfTokenFromCookies } from "@/lib/csrf";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function InvitePage({ params }: Params) {
     redirect(`/login?next=${encodeURIComponent(`/invite/${token}`)}`);
   }
   const invitation = await findWorkspaceInvitation(token);
+  const csrf = await csrfTokenFromCookies();
   if (!invitation) {
     return (
       <main className="shell" style={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
@@ -40,6 +42,7 @@ export default async function InvitePage({ params }: Params) {
           email address. Accepting adds {invitation.workspace.name} to your account.
         </p>
         <form action={`/api/invitations/${token}/accept`} method="post" className="actions">
+          <input type="hidden" name="_csrf" value={csrf ?? ""} />
           <button className="button" type="submit">Accept invitation</button>
           <Link className="button secondary" href="/">Cancel</Link>
         </form>

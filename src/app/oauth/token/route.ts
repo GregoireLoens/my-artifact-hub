@@ -1,3 +1,4 @@
+import { checkRateLimit, getClientKey, rateLimitResponse } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { consumeAuthorizationCode, issueOAuthTokens, refreshOAuthToken } from "@/lib/oauth";
 import { apiError } from "@/lib/http";
@@ -13,6 +14,8 @@ function oauthError(error: string, description: string, status = 400) {
 
 export async function POST(request: Request) {
   try {
+    const limit = checkRateLimit(`oauth-token:${getClientKey(request)}`, 60, 60 * 1000);
+    if (!limit.ok) return rateLimitResponse(limit);
     const contentType = request.headers.get("content-type") ?? "";
     if (!contentType.includes("application/x-www-form-urlencoded")) {
       return oauthError("invalid_request", "Expected form-encoded body");

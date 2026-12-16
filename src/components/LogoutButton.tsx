@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -9,7 +11,7 @@ export function LogoutButton() {
 
   async function logout() {
     setBusy(true);
-    await fetch("/api/auth/logout", { method: "POST" });
+    await apiFetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
   }

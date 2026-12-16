@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: homeartifact
+          POSTGRES_PASSWORD: homeartifact
+          POSTGRES_DB: homeartifact
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U homeartifact -d homeartifact"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://homeartifact:homeartifact@localhost:5432/homeartifact
+      PUBLIC_BASE_URL: http://localhost:3000
+      COLLAB_PORT: "1234"
+      E2E_BASE_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.28.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Migrate database
+        run: pnpm db:migrate
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Start application and collaboration server
+        run: |
+          pnpm start > /tmp/home-artifact-app.log 2>&1 &
+          node scripts/collab.mjs > /tmp/home-artifact-collab.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS http://localhost:3000/api/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "Application did not start"
+          cat /tmp/home-artifact-app.log
+          cat /tmp/home-artifact-collab.log
+          exit 1
+
+      - name: End-to-end tests
+        run: pnpm test:e2e
+
+      - name: Upload Playwright failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore

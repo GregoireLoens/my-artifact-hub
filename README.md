@@ -16,9 +16,10 @@ Home Artifact reproduit les capacités de Claude Artifacts dans une architecture
 - inscription, connexion, sessions et Argon2id ;
 - workspaces personnels et d’équipe ;
 - invitations par lien, rôles owner/admin/member ;
+- droits fins par artefact : Viewer, Commenter, Contributor, Editor ;
 - artefacts HTML, Markdown, Docs et Slides ;
 - versions, conflits de version, restauration et suppression logique ;
-- commentaires simples avec résolution ;
+- commentaires ancrés (sélection de texte, slide, page) avec résolution ;
 - collaboration live Docs/Markdown via Yjs + WebSocket ;
 - liens publics non listés, révocables et `noindex` ;
 - viewer public sans compte ;
@@ -27,7 +28,9 @@ Home Artifact reproduit les capacités de Claude Artifacts dans une architecture
 - outils MCP : `artifact_create`, `artifact_list`, `artifact_get`, `artifact_update`, `artifact_versions_list`, `artifact_publish`, `artifact_comment_list`, `artifact_comment_create` ;
 - l’upload de fichiers n’est pas encore disponible (les artefacts sont créés via texte/HTML/Markdown/JSON) ;
 - vue d’administration minimale ;
-- Docker, migrations, healthcheck, smoke test MCP.
+- protection CSRF (cookie double-submit + en-tête), vérification d’origine, rate limiting en mémoire et en-têtes de sécurité ;
+- DCR OAuth désactivable ou protégé par token ;
+- Docker, migrations, healthcheck, smoke test MCP, CI GitHub Actions et tests E2E Playwright.
 
 **Exclus du périmètre actuel :** Design, Motion et Design Systems. **Planifiés V1.1 :** Sheets, Data, Whiteboards.
 
@@ -248,6 +251,8 @@ Pour un déploiement HTTPS, configurez un reverse proxy WebSocket et définissez
 | `COLLAB_PORT` | Non | Port WebSocket, `1234` par défaut. |
 | `NEXT_PUBLIC_COLLAB_URL` | Non | URL WebSocket explicite, utile derrière un reverse proxy TLS. |
 | `PORT` | Non | Port Next.js si vous adaptez le démarrage. |
+| `OAUTH_DCR_ENABLED` | Non | Mettre `false` pour désactiver l’enregistrement dynamique de clients OAuth en production. |
+| `OAUTH_DCR_TOKEN` | Non | Si défini, exige `Authorization: Bearer <token>` sur `/oauth/register`. |
 
 Ne commitez jamais le fichier `.env`.
 
@@ -258,6 +263,14 @@ pnpm typecheck
 pnpm test
 pnpm build
 ```
+
+Tests E2E Playwright (l’application et le serveur de collaboration doivent être lancés, la base migrée) :
+
+```bash
+pnpm test:e2e
+```
+
+Ils couvrent l’inscription, la création/édition/publication d’un artefact, la collaboration live, OAuth + MCP, la protection CSRF, l’invitation d’un membre et la matrice Viewer/Commenter/Editor avec commentaire ancré.
 
 Test de fumée MCP :
 
@@ -338,13 +351,15 @@ Le premier compte créé est administrateur d’instance. Le lien **Admin** appa
 
 ## Limites de l’alpha
 
-- OAuth DCR est ouvert ; ajoutez du rate limiting avant une exposition publique.
+- OAuth DCR reste activé par défaut ; désactivez-le ou protégez-le par token avant une exposition publique.
 - Pas de vérification d’email, de réinitialisation de mot de passe ni de MFA.
-- Pas de rate limiting complet, de CSRF token, ni de politique anti-abus.
+- Le rate limiting est en mémoire par instance (non distribué) ; pas encore de politique anti-abus complète.
+- La protection CSRF est un cookie double-submit ; les clients Bearer (MCP) en sont exclus car non ambiants.
 - Le contenu est stocké dans PostgreSQL en JSONB ; le stockage objet S3 est une cible de déploiement.
 - Collaboration live limitée aux Docs/Markdown ; Slides reste en sauvegarde versionnée.
-- Commentaires simples : pas d’ancrage, de mentions ni de résolution.
-- Pas de tests E2E Playwright complets.
+- Commentaires ancrés sur texte, slide ou page ; pas encore de mentions, notifications, fils imbriqués ni réouverture.
+- ACL par artefact disponibles ; pas encore de groupes, dossiers partagés ni transfert de propriété.
+- Tests E2E limités aux parcours principaux ; couverture exhaustive et tests de charge à venir.
 - Sauvegardes, rétention et audit avancé à industrialiser.
 
 ## Documentation

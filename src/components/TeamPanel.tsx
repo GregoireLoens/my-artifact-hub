@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -37,7 +39,7 @@ export function TeamPanel({
     setError(null);
     setInviteUrl(null);
     try {
-      const response = await fetch(`/api/workspaces/${workspaceId}/invitations`, {
+      const response = await apiFetch(`/api/workspaces/${workspaceId}/invitations`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, role }),

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { requireSession } from "@/lib/auth";
-import { listArtifacts } from "@/lib/repository";
+import { listArtifactsForUser } from "@/lib/repository";
 import { formatDate } from "@/lib/format";
 import { safeArtifactType, artifactTypeLabel } from "@/domain/artifact";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const { user, workspace } = await requireSession();
-  const artifacts = await listArtifacts(workspace.id);
+  const artifacts = await listArtifactsForUser(workspace.id, user.id);
 
   return (
     <>

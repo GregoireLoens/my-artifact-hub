@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 import { formatDate } from "@/lib/format";
 
@@ -16,10 +18,12 @@ export function VersionHistory({
   artifactId,
   initialVersions,
   currentVersion,
+  canEdit = true,
 }: {
   artifactId: string;
   initialVersions: Version[];
   currentVersion: number;
+  canEdit?: boolean;
 }) {
   const [versions] = useState(initialVersions);
   const [busy, setBusy] = useState<number | null>(null);
@@ -29,7 +33,7 @@ export function VersionHistory({
     setBusy(version);
     setError(null);
     try {
-      const response = await fetch(`/api/artifacts/${artifactId}/versions/${version}/restore`, {
+      const response = await apiFetch(`/api/artifacts/${artifactId}/versions/${version}/restore`, {
         method: "POST",
       });
       const data = await response.json();
@@ -60,7 +64,7 @@ export function VersionHistory({
             </div>
             <div className="actions">
               <span className="mono muted">{version.contentHash.slice(0, 15)}…</span>
-              {version.version !== currentVersion ? (
+              {version.version !== currentVersion && canEdit ? (
                 <button
                   className="button small ghost"
                   type="button"

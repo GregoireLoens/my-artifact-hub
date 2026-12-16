@@ -4,6 +4,7 @@ import { assertSameOrigin, setActiveWorkspace } from "@/lib/auth";
 import { requireRequestAuth } from "@/lib/api-auth";
 import { apiError } from "@/lib/http";
 import { createWorkspace, listWorkspaces } from "@/lib/repository";
+import { assertCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    assertCsrf(request);
     const { user } = await requireRequestAuth(request);
     const body = schema.parse(await request.json());
     const workspace = await createWorkspace({ name: body.name, ownerId: user.id });

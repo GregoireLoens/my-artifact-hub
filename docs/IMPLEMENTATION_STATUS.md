@@ -1,6 +1,6 @@
 # Home Artifact — État d'implémentation
 
-**Date :** 15 décembre 2026
+**Date :** 16 décembre 2026
 **Version :** alpha 0.1.0
 **Backlog :** [`BACKLOG_V1.md`](BACKLOG_V1.md)
 
@@ -29,6 +29,9 @@ Le projet compile, passe le typecheck, les tests unitaires et un test de fumée 
 - [x] Invitations par email avec lien à copier, expiration 7 jours.
 - [x] Rôles owner/admin/member et contrôle des modifications.
 - [x] Déconnexion et révocation de session.
+- [x] Protection CSRF double-submit sur les mutations navigateur et vérification d’origine.
+- [x] Rate limiting en mémoire (login, inscription, OAuth, MCP, commentaires, partages, invitations).
+- [x] En-têtes de sécurité (nosniff, frame deny, referrer policy, permissions policy, COOP, HSTS en HTTPS).
 
 ### Artefacts
 
@@ -61,6 +64,8 @@ Le projet compile, passe le typecheck, les tests unitaires et un test de fumée 
 - [x] Page publique sans compte.
 - [x] `noindex` et `robots.txt`.
 - [x] Aucun annuaire public.
+- [x] Droits fins par artefact : Viewer, Commenter, Contributor, Editor.
+- [x] Bibliothèque filtrée selon les artefacts accessibles ; les artefacts privés ne sont plus visibles par les autres membres tant qu’ils ne sont pas partagés.
 
 ### MCP
 
@@ -78,13 +83,14 @@ Le projet compile, passe le typecheck, les tests unitaires et un test de fumée 
 
 ### Collaboration initiale
 
-- [x] Commentaires simples par artefact, avec résolution.
+- [x] Commentaires par artefact, avec résolution.
+- [x] Ancrage des commentaires sur une sélection de texte, une slide ou la page.
 - [x] Rafraîchissement périodique côté client.
 - [x] Versionnement optimiste.
 - [x] Collaboration live Docs/Markdown via Yjs + WebSocket.
 - [x] Présence du nombre d’éditeurs dans la salle.
 - [ ] Collaboration live Slides.
-- [ ] Commentaires ancrés, mentions, résolution.
+- [ ] Mentions, notifications, fils imbriqués et réouverture des commentaires.
 - [ ] Sauvegarde automatique de la session live (sauvegarde explicite en V1).
 
 ### Exploitation
@@ -134,15 +140,15 @@ Tests manuels complémentaires :
 
 - **Collaboration live limitée aux Docs/Markdown** ; Slides reste en sauvegarde versionnée.
 - **Pas d’autosave live** : les modifications live sont dans la salle Yjs jusqu’à « Save version ».
-- **Commentaires** : résolution disponible, mais pas encore d’ancrage, de mentions ou de notifications.
-- **Rôles limités** : owner/admin/member ; pas encore de droits fins par artefact ni de groupes.
-- **OAuth MCP** : DCR public ouvert et pas de rate limiting dédié.
+- **Commentaires** : ancrage texte/slide/page et résolution disponibles ; pas encore de mentions, notifications ni réouverture.
+- **Rôles** : droits fins par artefact disponibles ; pas encore de groupes, dossiers partagés ni transfert de propriété.
+- **OAuth MCP** : DCR activé par défaut, désactivable via `OAUTH_DCR_ENABLED=false` ou protégeable via `OAUTH_DCR_TOKEN`.
 - **Pas de Sheets/Data/Whiteboards** : V1.1.
 - **Pas de connecteurs MCP entrants** ni d’IA d’artefact.
-- **Pas de rate limiting** ni de protection anti-abus complète.
-- **Pas de vérification d’email** ni de récupération de mot de passe.
-- **Pas de CSRF token complet** ; vérification d’origine sur les mutations.
-- **Pas de tests E2E Playwright** à ce stade.
+- **Rate limiting en mémoire par instance** ; pas encore de stockage distribué ni de politique anti-abus complète.
+- **Pas de vérification d’email** ni de récupération de mot de passe ni de MFA.
+- **CSRF** : cookie double-submit + vérification d’origine sur les mutations navigateur.
+- **Tests E2E Playwright** : parcours principaux couverts (5 tests) ; couverture exhaustive à compléter.
 - **Docker Compose** dépend du plugin Compose de l’hôte ; `docker run` est documenté.
 
 ---
@@ -165,10 +171,8 @@ Le slice est volontairement un **monolithe modulaire**. Les frontières de servi
 
 ## 6. Prochaine étape
 
-1. **Commentaires ancrés** et collaboration live Slides.
-2. **Sécurité** : rate limits, CSRF complet, vérification email, audit étendu.
-3. **Droits fins par artefact** et groupes.
-4. **Tests E2E Playwright**.
+1. **Collaboration** : autosave live et collaboration Slides.
+2. **Sécurité** : vérification email, reset mot de passe, MFA, audit étendu, rate limiting distribué.
+3. **Commentaires** : mentions, notifications, réouverture.
+4. **Droits** : groupes, dossiers partagés, transfert de propriété.
 5. **V1.1** : Sheets, Data, Whiteboards.
-
-Le premier test à automatiser est le scénario MCP complet création → conflit → publication → viewer public.

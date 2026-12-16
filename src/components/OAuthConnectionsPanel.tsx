@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 
 type Connection = {
@@ -20,7 +22,7 @@ export function OAuthConnectionsPanel({ initialConnections }: { initialConnectio
     setBusy(id);
     setError(null);
     try {
-      const response = await fetch(`/api/oauth/connections/${id}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/oauth/connections/${id}`, { method: "DELETE" });
       if (!response.ok) {
         const data = await response.json();
         setError(data?.error?.message ?? "Could not revoke the connection.");

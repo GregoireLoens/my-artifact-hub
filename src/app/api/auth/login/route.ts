@@ -1,8 +1,10 @@
+import { checkRateLimit, getClientKey, rateLimitResponse } from "@/lib/rate-limit";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { assertSameOrigin, establishSession, setActiveWorkspace, verifyPassword } from "@/lib/auth";
 import { apiError } from "@/lib/http";
 import { findUserByEmail, getWorkspaceForUser } from "@/lib/repository";
+import { assertCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 
@@ -14,6 +16,9 @@ const schema = z.object({
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    assertCsrf(request);
+    const limit = checkRateLimit(`login:${getClientKey(request)}`, 30, 15 * 60 * 1000);
+    if (!limit.ok) return rateLimitResponse(limit);
     const body = schema.parse(await request.json());
     const user = await findUserByEmail(body.email);
     if (!user || !(await verifyPassword(user.passwordHash, body.password))) {

@@ -1,3 +1,4 @@
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertSameOrigin } from "@/lib/auth";
@@ -5,6 +6,7 @@ import { requireRequestAuth } from "@/lib/api-auth";
 import { apiError } from "@/lib/http";
 import { createWorkspaceInvitation, getMembership, listWorkspaceInvitations } from "@/lib/repository";
 import { publicUrl } from "@/lib/env";
+import { assertCsrf } from "@/lib/csrf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +37,7 @@ export async function GET(request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   try {
     assertSameOrigin(request);
+    assertCsrf(request);
     const { user, workspace } = await requireRequestAuth(request);
     const { id } = await context.params;
     if (id !== workspace.id) {
@@ -44,6 +47,8 @@ export async function POST(request: Request, context: Context) {
     if (!membership || !["owner", "admin"].includes(membership.role)) {
       return NextResponse.json({ error: { code: "forbidden" } }, { status: 403 });
     }
+    const limit = checkRateLimit(`invites:${user.id}`, 30, 60 * 60 * 1000);
+    if (!limit.ok) return rateLimitResponse(limit);
     const body = schema.parse(await request.json());
     const invitation = await createWorkspaceInvitation({
       workspaceId: workspace.id,

@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { ArtifactEditor } from "@/components/ArtifactEditor";
 import { requireSession } from "@/lib/auth";
-import { canManageArtifact } from "@/lib/access";
+import { getEffectiveArtifactRole, roleAllows } from "@/lib/access";
 import { getArtifact } from "@/lib/repository";
 import { safeArtifactType } from "@/domain/artifact";
 import { parseContent } from "@/lib/content";
@@ -20,12 +20,14 @@ export default async function EditArtifactPage({ params }: Params) {
   const type = safeArtifactType(result.artifact.type);
   if (!type) notFound();
   const content = parseContent(type, result.version.content);
-  const canManage = await canManageArtifact({
+  const role = await getEffectiveArtifactRole({
     userId: user.id,
     workspaceId: workspace.id,
     ownerId: result.artifact.ownerId,
+    artifactId: id,
   });
-  if (!canManage) redirect(`/artifacts/${id}`);
+  if (role === "none") notFound();
+  if (!roleAllows(role, "edit")) redirect(`/artifacts/${id}`);
 
   return (
     <>

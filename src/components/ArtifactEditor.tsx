@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/client";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -51,7 +53,7 @@ export function ArtifactEditor({
     setConflict(null);
     setSaved(false);
     try {
-      const response = await fetch(`/api/artifacts/${artifactId}`, {
+      const response = await apiFetch(`/api/artifacts/${artifactId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

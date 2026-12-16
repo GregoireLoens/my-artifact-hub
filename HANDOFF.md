@@ -2,9 +2,9 @@
 
 **À lire avant toute nouvelle session de développement.**
 
-Dernière mise à jour : 15 décembre 2026.
+Dernière mise à jour : 16 décembre 2026.
 Branche : `main`.
-État Git : **aucun commit**. Tous les fichiers du projet sont actuellement non suivis.
+État Git : commit initial `8fa1f7e` (`feat: bootstrap Home Artifact V1`) ; les chantiers CI, E2E, durcissement sécurité, commentaires ancrés et ACL par artefact sont dans l’arbre de travail (voir `git status`).
 
 ---
 
@@ -21,7 +21,7 @@ Le **slice V1 fonctionnel** est en place. Ce n’est pas encore une version prod
 1. Lire [`README.md`](README.md) pour le guide de lancement.
 2. Lire [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) pour l’état réel.
 3. Lire [`docs/BACKLOG_V1.md`](docs/BACKLOG_V1.md) pour les stories et critères d’acceptation.
-4. Vérifier `git status` : **ne rien supprimer**, tout est non suivi.
+4. Vérifier `git status` avant de modifier ; ne rien supprimer sans comprendre.
 5. Lancer les vérifications avant de modifier :
 
 ```bash
@@ -351,26 +351,28 @@ Tests manquants :
 
 ### Commentaires
 
-- Pas d’ancrage sur un bloc/slide/cellule.
+- Ancrage texte, slide et page disponible ; ancrage bloc/cellule à venir avec Sheets/Data.
 - Pas de mentions, notifications, threads imbriqués.
 - Résolution disponible, mais pas de réouverture.
 
 ### ACL
 
-- Rôles de workspace seulement.
-- Pas de rôle Viewer/Commenter/Contributor/Editor par artefact.
+- Rôles de workspace owner/admin/member + rôles par artefact Viewer/Commenter/Contributor/Editor.
+- Les artefacts privés ne sont visibles que par leur owner, les admin/owner du workspace et les membres directement partagés.
 - Pas de groupes.
 - Pas de partage interne par dossier.
+- Pas de transfert de propriété.
 
 ### Sécurité
 
-- DCR OAuth ouvert.
-- Pas de rate limiting global.
+- DCR OAuth activé par défaut ; `OAUTH_DCR_ENABLED=false` ou `OAUTH_DCR_TOKEN` permettent de restreindre l’enregistrement dynamique.
+- Rate limiting en mémoire (login, register, OAuth, MCP, commentaires, partages, invitations).
+- CSRF double-submit + vérification d’origine sur les mutations navigateur.
+- En-têtes de sécurité ajoutés dans `next.config.ts` (HSTS si HTTPS).
 - Pas de vérification email.
 - Pas de reset de mot de passe.
 - Pas de MFA.
-- Pas de token CSRF complet ; vérification d’origine sur mutations.
-- Pas de politique anti-abus.
+- Pas de politique anti-abus complète.
 - OAuth tokens opaques sans audience JWT, mais liés au serveur et à l’utilisateur.
 - Les tokens PAT/OAuth ne sont pas affichés après création.
 
@@ -399,27 +401,22 @@ Tests manquants :
 
 ## 10. Prochaines étapes recommandées
 
+### Fait récemment
+
+- **CI GitHub Actions** (`.github/workflows/ci.yml`) : typecheck, tests unitaires, build, migrations, E2E Playwright.
+- **Tests E2E Playwright** : artefact + partage public + commentaire, collaboration live, OAuth/MCP, CSRF, invitation/ACL/ancrage.
+- **Durcissement sécurité** : CSRF, rate limiting, protection DCR, en-têtes de sécurité.
+- **Commentaires ancrés** et **ACL par artefact** (Viewer/Commenter/Contributor/Editor) avec UI de partage membre.
+
 ### Priorité 1 — Stabiliser la V1
 
-1. **Committer la base** : le dépôt n’a aucun commit. Créer un commit initial avant de modifier.
-2. **E2E Playwright** :
-   - inscription → workspace ;
-   - invitation → acceptation ;
-   - création artifact → viewer ;
-   - partage public ;
-   - OAuth consent → MCP ;
-   - collaboration live Docs ;
-   - conflit de version.
-3. **Sécurité** : rate limits, CSRF token, vérification email, reset mot de passe, protection DCR.
-4. **Commentaires ancrés** et notifications.
-5. **Autosave collaboration** avec versioning contrôlé.
+1. **Autosave collaboration** avec versioning contrôlé, puis collaboration live Slides.
+2. **Sécurité** : vérification email, reset mot de passe, MFA, rate limiting distribué, audit étendu.
+3. **Commentaires** : mentions, notifications, réouverture.
+4. **Droits** : groupes, dossiers partagés, transfert de propriété.
 
-### Priorité 2 — Droits et équipes
+### Priorité 2 — Équipes
 
-- ACL par artefact : Viewer, Commenter, Contributor, Editor.
-- Groupes.
-- Dossiers partagés.
-- Transfert de propriété.
 - Invitations par email via SMTP (actuellement lien copié).
 
 ### Priorité 3 — V1.1

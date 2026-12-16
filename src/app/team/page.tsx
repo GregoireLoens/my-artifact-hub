@@ -23,8 +23,8 @@ export default async function TeamPage() {
         <span className="kicker" style={{ display: "block", marginTop: 26 }}>Workspace</span>
         <h1>{workspace.name}</h1>
         <p className="lede">
-          Members can read the workspace library. Owners and admins manage invitations. Artifact
-          editors are being extended with per-artifact roles next.
+          Artifacts are private to their owner until shared with a workspace member as Viewer,
+          Commenter, Contributor or Editor. Owners and admins manage invitations and workspace access.
         </p>
         <div style={{ marginTop: 24 }}>
           <TeamPanel

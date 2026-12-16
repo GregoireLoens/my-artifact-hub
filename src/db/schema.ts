@@ -167,6 +167,28 @@ export const artifactVersions = pgTable(
   ],
 );
 
+export const artifactShares = pgTable(
+  "artifact_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    artifactId: uuid("artifact_id")
+      .notNull()
+      .references(() => artifacts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("viewer"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("artifact_shares_artifact_user_unique").on(table.artifactId, table.userId),
+    index("artifact_shares_user_idx").on(table.userId),
+  ],
+);
+
 export const comments = pgTable(
   "comments",
   {
@@ -178,6 +200,7 @@ export const comments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
+    anchor: jsonb("anchor"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
