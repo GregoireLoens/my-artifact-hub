@@ -4,7 +4,10 @@
 
 Dernière mise à jour : 16 décembre 2026.
 Branche : `main`.
-État Git : commit initial `8fa1f7e` (`feat: bootstrap Home Artifact V1`) ; les chantiers CI, E2E, durcissement sécurité, commentaires ancrés et ACL par artefact sont dans l’arbre de travail (voir `git status`).
+État Git : arbre propre, 3 commits poussés sur `origin/main` :
+- `8fa1f7e` — bootstrap Home Artifact V1 ;
+- `b7e9e53` — CI, E2E, durcissement sécurité, commentaires ancrés, ACL par artefact ;
+- `e5d1717` — rate limiting distribué PostgreSQL, reset mot de passe, autosave collaboration, Slides live.
 
 ---
 
@@ -12,7 +15,7 @@ Branche : `main`.
 
 Home Artifact est une application self-hosted, MCP-only pour les agents, qui permet de créer, versionner, commenter, partager et éditer en direct des artefacts HTML, Markdown, Docs et Slides.
 
-Le **slice V1 fonctionnel** est en place. Ce n’est pas encore une version production certifiée : plusieurs points de durcissement et de finition sont listés en section 9.
+Le **slice V1 fonctionnel** est en place. Ce n’est pas encore une version production certifiée : plusieurs points de durcissement et de finition sont listés en section 9. La suite priorisée pour la prochaine session est en section 10.
 
 ---
 
@@ -68,7 +71,10 @@ Ces décisions ne doivent pas être remises en cause sans instruction explicite 
 - Rôles `owner`, `admin`, `member`.
 - Page **Team** avec membres et invitations.
 - Page **Admin** minimale.
-- Contrôle : un owner/admin de workspace ou le propriétaire de l’artefact peut modifier/supprimer/partager. Les autres membres peuvent lire.
+- Contrôle : rôles par artefact `viewer`, `commenter`, `contributor`, `editor` + owner ; les owner/admin du workspace et le propriétaire de l’artefact peuvent gérer (partager, publier, supprimer).
+- Bibliothèque filtrée : un membre ne voit que ses artefacts, ceux dont il est owner/admin du workspace, et ceux qui lui sont directement partagés.
+- Changement de mot de passe connecté (Réglages) et liens de réinitialisation à usage unique (1 h) générés par un administrateur d’instance (Admin). Pas de SMTP : lien transmis hors bande.
+- Pages Team et Admin (compteurs + reset de mot de passe).
 
 ### Artefacts
 
@@ -85,11 +91,12 @@ Ces décisions ne doivent pas être remises en cause sans instruction explicite 
 ### Éditeurs
 
 - Docs : Markdown, aperçu, sauvegarde versionnée.
-- Live Docs : Yjs + WebSocket, présence du nombre d’éditeurs, sauvegarde explicite.
-- Slides : édition des slides, ordre, ajout/suppression, viewer.
+- Live Docs : Yjs + WebSocket, présence, autosave par versions, persistance de l’état Yjs.
+- Slides : édition live Yjs (ajout, suppression, réordonnancement), autosave par versions, viewer.
 - HTML : code source + preview sandboxée.
-- Commentaires simples et résolution.
-- Pas d’ancrage de commentaire, pas de mentions.
+- Commentaires ancrés (sélection de texte, slide, page) et résolution.
+- Pas de mentions ni notifications.
+- Limitation connue : la session Yjs attend le premier message `sync` avant d’autoriser la saisie (évite d’écraser le contenu au chargement).
 
 ### Partage
 
@@ -142,12 +149,13 @@ Flux testé : DCR → consentement → code + PKCE S256 → token → MCP → re
 
 - Serveur : `scripts/collab.mjs`.
 - Port par défaut : `1234`.
-- Client : `src/components/CollabMarkdownEditor.tsx`.
-- Salle Yjs en mémoire par artefact.
-- Seed depuis la dernière version PostgreSQL.
-- Auth par cookie `ha_session` + appartenance au workspace.
-- Pas d’autosauvegarde de la salle : **Save version** est nécessaire.
-- Pas de collaboration live Slides.
+- Clients : `src/components/CollabMarkdownEditor.tsx` (Docs/Markdown) et `src/components/CollabSlidesEditor.tsx` (Slides).
+- Salles Yjs en mémoire par artefact, état persisté dans `collab_documents`.
+- Seed depuis la dernière version PostgreSQL si aucun état persisté compatible.
+- Auth par cookie `ha_session` + ACL (owner, admin/owner du workspace ou partage `editor`) à chaque connexion.
+- Autosave : après `COLLAB_AUTOSAVE_MS` (2,5 s par défaut) d’inactivité ou à la déconnexion du dernier éditeur, une nouvelle version est créée si le contenu diffère, puis diffusée aux clients (`autosave`).
+- **Save version** reste disponible pour créer un checkpoint immédiat.
+- Le serveur collab vérifie désormais les ACL (pas seulement l’appartenance au workspace).
 
 ---
 
@@ -159,10 +167,11 @@ src/app/                 Pages Next.js App Router
   artifacts/             Création, viewer, édition
   s/[token]/             Viewer public
   team/                  Membres et invitations
-  admin/                 Vue admin minimale
-  settings/              PAT, OAuth, instructions MCP
+  admin/                 Vue admin + reset mot de passe
+  settings/              PAT, OAuth, mot de passe, instructions MCP
+  reset/[token]/         Formulaire de réinitialisation de mot de passe
   oauth/                 Consentement + routes OAuth
-  api/                   Auth, artefacts, MCP, PAT, OAuth, workspaces
+  api/                   Auth, artefacts, membres ACL, MCP, PAT, OAuth, workspaces, admin
 src/components/          UI client
 src/db/
   schema.ts              Schéma Drizzle
@@ -172,16 +181,24 @@ src/lib/
   repository.ts          Accès données, versions, partage, équipes
   auth.ts                Sessions, cookies, Argon2id
   oauth.ts               DCR, codes, tokens, refresh, révocation
-  access.ts              ACL workspace/artefact
+  access.ts              ACL workspace/artefact (Viewer/Commenter/Contributor/Editor)
+  client.ts              apiFetch + en-tête CSRF
+  csrf.ts                CSRF double-submit
+  rate-limit.ts          Rate limiting distribué PostgreSQL
   crypto.ts              Hash, tokens, PKCE
   content.ts             Parsing et sandbox HTML
   http.ts                Erreurs et serialisation
+src/domain/
+  artifact.ts            Validation et versionnement des artefacts
+  comment.ts             Validation des ancres de commentaires
+src/proxy.ts             Émission du cookie CSRF
 scripts/
-  collab.mjs             Serveur WebSocket Yjs
+  collab.mjs             Serveur WebSocket Yjs + autosave + persistance
   migrate.mjs            Migrations Docker
   migrate.ts             Migrations locales
   smoke-mcp.mjs          Test MCP de bout en bout
-drizzle/                 Migrations SQL générées
+tests/e2e/               Tests Playwright (artefacts, collab, OAuth, accès, sécurité, mot de passe)
+drizzle/                 Migrations SQL générées (dernière : 0006)
 docs/                    Spécification, backlog, statut, architecture
 ```
 
@@ -269,11 +286,12 @@ COLLAB_PORT=1234
 
 Tables principales :
 
-- `users`, `sessions`, `pats` ;
+- `users`, `sessions`, `pats`, `password_resets`, `rate_limits` ;
 - `workspaces`, `memberships`, `workspace_invitations` ;
-- `artifacts`, `artifact_versions` ;
+- `artifacts`, `artifact_versions`, `artifact_shares` ;
+- `collab_documents` (état Yjs persisté + version de base) ;
 - `share_links` ;
-- `comments` ;
+- `comments` (avec `anchor` JSONB) ;
 - `oauth_clients`, `oauth_codes`, `oauth_tokens` ;
 - `audit_events`.
 
@@ -306,8 +324,9 @@ Derniers résultats :
 
 ```bash
 pnpm typecheck   # OK
-pnpm test        # 5 tests OK
+pnpm test        # 9 tests unitaires OK
 pnpm build       # OK
+pnpm test:e2e    # 9 tests Playwright OK (app + collab + PostgreSQL lancés)
 ```
 
 Smoke MCP :
@@ -320,22 +339,22 @@ pnpm test:smoke
 
 Le smoke teste : `initialize`, `tools/list`, création, lecture, update, conflit, commentaire, publication, ouverture du lien public.
 
-Tests manuels effectués :
+Couverture E2E actuelle (`tests/e2e/`) :
 
-- inscription / login ;
-- création de workspace d’équipe ;
-- invitation + acceptation + contrôle des droits ;
-- flow OAuth complet avec PKCE ;
-- connexion MCP via OAuth et PAT ;
-- collaboration Docs avec deux clients WebSocket ;
-- build Docker + migration + healthcheck.
+- `artifacts.spec.ts` : inscription, création Doc, édition live, save, partage public, commentaire ;
+- `collab.spec.ts` : Docs live + autosave, Slides live + autosave ;
+- `oauth.spec.ts` : découverte OAuth, DCR, PKCE, consentement, token, `tools/list` et `artifact_create` MCP ;
+- `access.spec.ts` : invitation, rôles Viewer/Commenter/Editor, commentaire ancré, retrait du partage ;
+- `security.spec.ts` : CSRF + origine, rate limiting PostgreSQL (429) ;
+- `password.spec.ts` : changement de mot de passe, lien de reset admin à usage unique.
+
+Prérequis E2E : PostgreSQL migré, app sur `http://localhost:3000`, collab sur `ws://localhost:1234`. `playwright.config.ts` envoie un `x-forwarded-for` unique par run pour ne pas se heurter au rate limiting de la base locale.
 
 Tests manquants :
 
-- Playwright/E2E navigateur complet ;
-- tests de charge ;
-- tests d’intrusion ;
-- restauration de sauvegarde automatisée.
+- tests de charge et d’intrusion ;
+- restauration de sauvegarde automatisée ;
+- scénarios multi-utilisateurs étendus (groupes, dossiers, transfert de propriété à venir).
 
 ---
 
@@ -389,57 +408,118 @@ Tests manquants :
 - Image Docker non optimisée (node_modules complets).
 - `AGENTS.md` généré par Next dev ; ne pas le supprimer sans comprendre le comportement de `next dev`.
 
-### Hors périmètre
+### Hors périmètre actuel (décision utilisateur)
 
+- **Pas de vérification d’email.**
+- **Pas de MFA.**
 - Design, Motion, Design Systems ;
-- Sheets, Data, Whiteboards ;
 - console de chat ;
-- Explore public ;
+- Explore public, annuaire public, profil public ;
+- tldraw et moteurs AGPL/SSPL/CC-BY-NC ;
+- Sheets, Data, Whiteboards : V1.1 ;
 - IA d’artefact et connecteurs MCP entrants ;
 - applications natives.
 
 ---
 
-## 10. Prochaines étapes recommandées
+## 10. Consigne pour la prochaine session
 
-### Fait récemment
+### Règles à respecter
 
-- **CI GitHub Actions** (`.github/workflows/ci.yml`) : typecheck, tests unitaires, build, migrations, E2E Playwright.
-- **Tests E2E Playwright** : artefact + partage public + commentaire, collaboration live Docs et Slides avec autosave, OAuth/MCP, CSRF, rate limiting, changement/réinitialisation de mot de passe, invitation/ACL/ancrage.
-- **Sécurité** : CSRF, rate limiting distribué PostgreSQL, protection DCR, en-têtes de sécurité.
-- **Commentaires ancrés** et **ACL par artefact** (Viewer/Commenter/Contributor/Editor) avec UI de partage membre.
-- **Mot de passe** : changement connecté + reset admin à usage unique.
-- **Collaboration** : autosave par versions, persistance Yjs, collaboration live Slides.
+- **Ne pas implémenter** vérification d’email ni MFA (demande explicite de l’utilisateur).
+- Pas de console de chat, pas d’Explore/annuaire public, pas de Design/Motion/Design Systems, pas de tldraw.
+- Toute modification de schéma : `pnpm db:generate` puis `pnpm db:migrate`, et mise à jour de la documentation.
+- Toute nouveauté doit être couverte par au moins un test unitaire ou E2E, et la CI doit rester verte.
+- Mettre à jour `README.md`, `HANDOFF.md` et `docs/IMPLEMENTATION_STATUS.md` en fin de session, puis commit + push.
 
-### Priorité 1 — Stabiliser la V1
+### Ordre recommandé
 
-1. **Collaboration** : reconnexion automatique, curseurs/sélections distants.
-2. **Commentaires** : mentions, notifications, réouverture.
-3. **Droits** : groupes, dossiers partagés, transfert de propriété.
-4. **Exploitation** : S3/uploads, sauvegardes, audit étendu.
+#### 1. Collaboration : reconnexion et présence enrichie (priorité haute)
 
-### Priorité 2 — Équipes
+- **Reconnexion automatique** côté client WebSocket (backoff exponentiel borné) avec resynchronisation Yjs à la reconnexion.
+- **Curseurs / sélections distants** : présence par utilisateur (nom, couleur, position) dans la salle, affichage dans les éditeurs Docs et Slides.
+- **Compteur d’utilisateurs fiables** : identité par connexion, gestion des onglets multiples et des déconnexions brutales.
+- Nettoyer les salles/états orphelins (`collab_documents` dont la version de base ne correspond plus et dont aucune salle active n’existe).
+- Fichiers : `scripts/collab.mjs`, `src/components/CollabMarkdownEditor.tsx`, `src/components/CollabSlidesEditor.tsx`.
+- Critères d’acceptation : couper le serveur collab, le relancer, la session se reconnecte et resynchronise sans perte ; deux clients voient la présence et les curseurs ; `pnpm test:e2e` passe.
 
-- Invitations par email via SMTP (actuellement lien copié).
+#### 2. Commentaires : mentions, notifications, réouverture
 
-### Priorité 3 — V1.1
+- **Réouverture** d’un commentaire résolu (bouton UI + route API + audit).
+- **Mentions** `@email` ou sélection de membres avec contrôle d’accès (on ne peut mentionner qu’un utilisateur ayant accès à l’artefact).
+- **Notifications in-app** : table `notifications`, cloche dans `AppHeader`, marquage lu/non lu, page ou panneau dédié.
+- Optionnel : fils de réponses (`parent_comment_id`).
+- Fichiers : `src/db/schema.ts`, `src/lib/repository.ts`, `src/lib/access.ts`, `src/app/api/artifacts/[id]/comments/*`, `src/components/CommentPanel.tsx`, `src/components/AppHeader.tsx`.
+- Critères d’acceptation : mentionner un membre crée une notification ; un membre sans accès ne peut pas être mentionné ; rouvrir un commentaire le remet dans la liste ouverte ; tests E2E.
 
-- Sheets avec Univer core (Apache-2.0).
-- Whiteboards avec Excalidraw (MIT).
-- Data avec connecteurs.
-- Pas de tldraw, pas de moteur AGPL/SSPL/CC-BY-NC.
-- Voir [`SPEC_PRODUIT.md`](SPEC_PRODUIT.md) section 20.3.
+#### 3. Droits : groupes, dossiers partagés, transfert de propriété
 
-### Priorité 4 — Production
+- **Groupes** de workspace (`groups`, `group_members`) et partage d’artefact avec un groupe (intersection avec les rôles workspace).
+- **Dossiers** (`folders`, `artifact_folder_id` éventuel) avec partage hérité et affichage dans la bibliothèque.
+- **Transfert de propriété** d’un artefact (owner → member avec rôle editor au minimum), avec audit.
+- Réévaluer `getEffectiveArtifactRole` et `listArtifactsForUser`.
+- Critères d’acceptation : un groupe partagé donne le rôle à ses membres ; retirer un membre du groupe retire l’accès ; le transfert est audité et l’ancien owner perd les droits de gestion ; tests E2E.
 
-- S3, uploads, antivirus.
-- Embed.
-- Sauvegardes, rétention, audit export.
-- Helm, Prometheus, OpenTelemetry.
-- Reverse proxy TLS + WSS pour la collaboration.
-- Tests de charge et test d’intrusion.
+#### 4. Exploitation : stockage objet, uploads, sauvegardes, audit
 
----
+- **S3/MinIO** : abstraction de stockage pour les gros contenus et uploads (limite de taille, types autorisés, antivirus à documenter).
+- **Sauvegardes/restauration** : script `pg_dump`/restauration documenté + test de restauration.
+- **Rétention** et export d’audit (CSV/JSON) depuis Admin.
+- **Embed HTML** en lecture seule si la spécification le permet toujours (iframe sandbox + CSP).
+- Critères d’acceptation : un upload est stocké hors JSONB et servi avec les bons contrôles ; un script de sauvegarde/restauration est testé ; l’admin peut exporter l’audit.
+
+#### 5. Qualité et CI
+
+- Ajouter un job CI `test:smoke` MCP contre l’app démarrée (PAT de test ou script bootstrap).
+- Ajouter un test E2E de conflit de version (`409 version_conflict`) et un test de flow refresh OAuth.
+- Ajouter des tests unitaires pour `access.ts` (matrice rôle/action) et `comment.ts` (déjà partiellement couvert).
+- Optionnel : build de l’image Docker en CI.
+
+#### 6. V1.1 (après stabilisation V1)
+
+- **Sheets** avec Univer core (Apache-2.0).
+- **Whiteboards** avec Excalidraw (MIT).
+- **Data** avec connecteurs.
+- Réévaluer les ancres de commentaires `sheet_cell`, `whiteboard_node`, `block`.
+- Ne pas introduire de moteur AGPL/SSPL/CC-BY-NC ; tldraw reste exclu.
+
+### Commandes utiles pour reprendre
+
+```bash
+# 1. Base locale (si le conteneur est arrêté)
+docker start homeartifact-db
+
+# 2. Vérifications
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm db:migrate
+
+# 3. Lancer l'app + la collaboration
+# En développement :
+pnpm dev:all
+# Ou en production locale :
+pnpm start &
+node scripts/collab.mjs &
+
+# 4. E2E (app + collab + PostgreSQL requis)
+pnpm test:e2e
+
+# 5. Smoke MCP (PAT requis)
+HOME_ARTIFACT_URL=http://localhost:3000 \
+HOME_ARTIFACT_TOKEN=ha_pat_REPLACE_ME \
+pnpm test:smoke
+```
+
+### Fichiers à connaître pour chaque chantier
+
+| Chantier | Fichiers principaux |
+|---|---|
+| Collaboration | `scripts/collab.mjs`, `src/components/CollabMarkdownEditor.tsx`, `src/components/CollabSlidesEditor.tsx`, `src/db/schema.ts` |
+| Commentaires | `src/components/CommentPanel.tsx`, `src/components/AnchorableContent.tsx`, `src/domain/comment.ts`, `src/lib/repository.ts`, routes `src/app/api/artifacts/[id]/comments/*` |
+| ACL | `src/lib/access.ts`, `src/lib/repository.ts`, `src/app/api/artifacts/[id]/members/*`, `src/components/SharePanel.tsx` |
+| Admin/audit | `src/app/admin/page.tsx`, `src/app/api/admin/*`, `src/lib/repository.ts`, `audit_events` |
+| Schéma/migrations | `src/db/schema.ts`, `drizzle/`, `pnpm db:generate`, `pnpm db:migrate` |
 
 ## 11. Points d’entrée utiles
 
@@ -457,25 +537,21 @@ Tests manquants :
 | Auth | `src/lib/auth.ts` |
 | ACL | `src/lib/access.ts` |
 | Repository | `src/lib/repository.ts` |
-| Collab | `scripts/collab.mjs`, `src/components/CollabMarkdownEditor.tsx` |
+| Collab | `scripts/collab.mjs`, `src/components/CollabMarkdownEditor.tsx`, `src/components/CollabSlidesEditor.tsx` |
 
 ---
 
 ## 12. Checklist de reprise
 
-- [ ] Lire le README et `IMPLEMENTATION_STATUS`.
-- [ ] Vérifier `git status` et ne rien supprimer.
-- [ ] Créer un commit initial si demandé.
-- [ ] Lancer `pnpm typecheck`, `pnpm test`, `pnpm build`.
-- [ ] Vérifier `pnpm db:migrate`.
-- [ ] Lancer `pnpm dev:all`.
-- [ ] Créer un compte neuf, pas réutiliser le compte de démo.
-- [ ] Créer un token, tester `pnpm test:smoke`.
-- [ ] Ouvrir un Doc, vérifier `Live`.
-- [ ] Tester un conflit de version.
-- [ ] Tester un lien public sans session.
-- [ ] Tester OAuth avec un client MCP.
-- [ ] Lire la section 9 avant de promettre une V1 production.
+- [ ] Lire le README, `IMPLEMENTATION_STATUS` et la section 10 ci-dessus.
+- [ ] Vérifier `git status` et `git log -3 --oneline` ; l’arbre doit être propre.
+- [ ] Démarrer PostgreSQL (`docker start homeartifact-db`).
+- [ ] Lancer `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm db:migrate`.
+- [ ] Démarrer l’app et la collaboration, vérifier `curl http://localhost:3000/api/health`.
+- [ ] Lancer `pnpm test:e2e` (9 tests attendus).
+- [ ] Créer un compte neuf (ne pas réutiliser les comptes de démo), vérifier `Live` sur un Doc, le partage public et OAuth/MCP.
+- [ ] Ne pas implémenter vérification email ni MFA.
+- [ ] En fin de session : mettre à jour la documentation, commit et push sur `main`.
 
 ---
 

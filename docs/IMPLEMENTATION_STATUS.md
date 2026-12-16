@@ -153,7 +153,7 @@ Tests manuels complémentaires :
 - **Pas de vérification d’email ni de MFA** (hors périmètre actuel).
 - **Réinitialisation de mot de passe** : changement connecté + lien admin à usage unique ; pas d’envoi SMTP/email.
 - **CSRF** : cookie double-submit + vérification d’origine sur les mutations navigateur.
-- **Tests E2E Playwright** : parcours principaux couverts (5 tests) ; couverture exhaustive à compléter.
+- **Tests E2E Playwright** : parcours principaux couverts (9 tests) ; couverture exhaustive à compléter.
 - **Docker Compose** dépend du plugin Compose de l’hôte ; `docker run` est documenté.
 
 ---
