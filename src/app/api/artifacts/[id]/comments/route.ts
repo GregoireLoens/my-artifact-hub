@@ -40,7 +40,7 @@ export async function POST(request: Request, context: Context) {
     assertSameOrigin(request);
     assertCsrf(request);
     const { user, workspace } = await requireRequestAuth(request);
-    const limit = checkRateLimit(`comments:${user.id}`, 120, 60 * 60 * 1000);
+    const limit = await checkRateLimit(`comments:${user.id}`, 120, 60 * 60 * 1000);
     if (!limit.ok) return rateLimitResponse(limit);
     const { id } = await context.params;
     await requireArtifactPermission({

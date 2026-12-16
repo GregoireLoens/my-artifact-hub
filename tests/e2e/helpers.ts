@@ -1,5 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 
+export const testClientIp =
+  process.env.E2E_CLIENT_IP ??
+  `198.51.100.${Math.floor(Math.random() * 200) + 1}-${Date.now()}`;
+
+export const testContextOptions = {
+  extraHTTPHeaders: { "x-forwarded-for": testClientIp },
+};
+
 export function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 }

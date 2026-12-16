@@ -14,7 +14,7 @@ const schema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const limit = checkRateLimit(`oauth-register:${getClientKey(request)}`, 20, 60 * 1000);
+    const limit = await checkRateLimit(`oauth-register:${getClientKey(request)}`, 20, 60 * 1000);
     if (!limit.ok) return rateLimitResponse(limit);
     const config = env();
     if (!config.OAUTH_DCR_ENABLED) {

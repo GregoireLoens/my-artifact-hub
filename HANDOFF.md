@@ -343,11 +343,12 @@ Tests manquants :
 
 ### Collaboration
 
-- Yjs serveur en mémoire : si tous les clients se déconnectent, la salle est perdue ; seule une version sauvegardée est persistée.
-- Pas d’autosave live.
-- Slides sans collaboration live.
+- Yjs : état persisté dans `collab_documents` (base64) et rechargé si la version de base correspond à la version courante de l’artefact.
+- Autosave : après `COLLAB_AUTOSAVE_MS` d’inactivité ou à la déconnexion du dernier éditeur, une nouvelle version est créée (comparaison de contenu pour éviter les doublons) et le numéro de version est diffusé aux clients.
+- Docs/Markdown et Slides sont éditables en direct ; Slides utilise un `Y.Array<Y.Map>` avec ajout/suppression/réordonnancement synchronisés.
 - Pas de reconnexion automatique élaborée.
-- Curseur/selection non préservés finement.
+- Curseur/sélection non préservés finement.
+- Le serveur collab vérifie la session + l’appartenance workspace/admin/owner ou le partage `editor` à chaque connexion.
 
 ### Commentaires
 
@@ -366,11 +367,11 @@ Tests manquants :
 ### Sécurité
 
 - DCR OAuth activé par défaut ; `OAUTH_DCR_ENABLED=false` ou `OAUTH_DCR_TOKEN` permettent de restreindre l’enregistrement dynamique.
-- Rate limiting en mémoire (login, register, OAuth, MCP, commentaires, partages, invitations).
+- Rate limiting distribué en PostgreSQL (`rate_limits`), partagé entre instances.
 - CSRF double-submit + vérification d’origine sur les mutations navigateur.
 - En-têtes de sécurité ajoutés dans `next.config.ts` (HSTS si HTTPS).
+- Changement de mot de passe connecté + liens de réinitialisation admin à usage unique (pas d’email/SMTP).
 - Pas de vérification email.
-- Pas de reset de mot de passe.
 - Pas de MFA.
 - Pas de politique anti-abus complète.
 - OAuth tokens opaques sans audience JWT, mais liés au serveur et à l’utilisateur.
@@ -404,16 +405,18 @@ Tests manquants :
 ### Fait récemment
 
 - **CI GitHub Actions** (`.github/workflows/ci.yml`) : typecheck, tests unitaires, build, migrations, E2E Playwright.
-- **Tests E2E Playwright** : artefact + partage public + commentaire, collaboration live, OAuth/MCP, CSRF, invitation/ACL/ancrage.
-- **Durcissement sécurité** : CSRF, rate limiting, protection DCR, en-têtes de sécurité.
+- **Tests E2E Playwright** : artefact + partage public + commentaire, collaboration live Docs et Slides avec autosave, OAuth/MCP, CSRF, rate limiting, changement/réinitialisation de mot de passe, invitation/ACL/ancrage.
+- **Sécurité** : CSRF, rate limiting distribué PostgreSQL, protection DCR, en-têtes de sécurité.
 - **Commentaires ancrés** et **ACL par artefact** (Viewer/Commenter/Contributor/Editor) avec UI de partage membre.
+- **Mot de passe** : changement connecté + reset admin à usage unique.
+- **Collaboration** : autosave par versions, persistance Yjs, collaboration live Slides.
 
 ### Priorité 1 — Stabiliser la V1
 
-1. **Autosave collaboration** avec versioning contrôlé, puis collaboration live Slides.
-2. **Sécurité** : vérification email, reset mot de passe, MFA, rate limiting distribué, audit étendu.
-3. **Commentaires** : mentions, notifications, réouverture.
-4. **Droits** : groupes, dossiers partagés, transfert de propriété.
+1. **Collaboration** : reconnexion automatique, curseurs/sélections distants.
+2. **Commentaires** : mentions, notifications, réouverture.
+3. **Droits** : groupes, dossiers partagés, transfert de propriété.
+4. **Exploitation** : S3/uploads, sauvegardes, audit étendu.
 
 ### Priorité 2 — Équipes
 

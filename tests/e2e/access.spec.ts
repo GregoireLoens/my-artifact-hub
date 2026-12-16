@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
-import { createDoc, registerUser, uniqueEmail } from "./helpers";
+import { createDoc, registerUser, testContextOptions, uniqueEmail } from "./helpers";
 
 test("workspace invitation and per-artifact roles: viewer, commenter, editor, removal", async ({ page, browser }) => {
   const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";
   await registerUser(page);
   const title = `Access doc ${Date.now()}`;
   const artifactId = await createDoc(page, title);
+  await expect(page.getByText("Live · 1 editor")).toBeVisible();
   await page.getByRole("textbox", { name: "Markdown" }).fill(`# ${title}\n\nInitial content from Playwright.`);
   await page.getByRole("button", { name: "Save version" }).first().click();
   await expect(page.getByText(/Saved as version/)).toBeVisible();
@@ -20,7 +21,7 @@ test("workspace invitation and per-artifact roles: viewer, commenter, editor, re
   await expect(inviteInput).toBeVisible();
   const inviteUrl = await inviteInput.inputValue();
 
-  const teammateContext = await browser.newContext();
+  const teammateContext = await browser.newContext(testContextOptions);
   const teammatePage = await teammateContext.newPage();
   await registerUser(teammatePage, { email: teammateEmail, name: "Teammate" });
   await teammatePage.goto(inviteUrl);

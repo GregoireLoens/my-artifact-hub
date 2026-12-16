@@ -43,6 +43,13 @@
       "when": 1797451510835,
       "tag": "0005_steep_mac_gargan",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797452359291,
+      "tag": "0006_lazy_abomination",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { AppHeader } from "@/components/AppHeader";
+import { PasswordResetPanel } from "@/components/PasswordResetPanel";
 import { requireSession } from "@/lib/auth";
 import { getDb } from "@/db";
 
@@ -26,13 +27,16 @@ export default async function AdminPage() {
         <span className="kicker" style={{ display: "block", marginTop: 26 }}>Instance</span>
         <h1>Administration.</h1>
         <p className="lede">
-          Minimal instance overview. Member management, audit export, retention and policy controls
-          are the next V1 hardening items.
+          Instance overview and one-time password reset links. Member management, audit export,
+          retention and policy controls are the next V1 hardening items.
         </p>
         <div className="grid" style={{ marginTop: 24 }}>
           <div className="panel"><span className="badge">Users</span><h2>{Number(users.rows[0]?.count ?? 0)}</h2></div>
           <div className="panel"><span className="badge">Workspaces</span><h2>{Number(workspaces.rows[0]?.count ?? 0)}</h2></div>
           <div className="panel"><span className="badge">Artifacts</span><h2>{Number(artifacts.rows[0]?.count ?? 0)}</h2></div>
+        </div>
+        <div style={{ marginTop: 18 }}>
+          <PasswordResetPanel />
         </div>
         <div className="panel" style={{ marginTop: 18 }}>
           <h2>System</h2>

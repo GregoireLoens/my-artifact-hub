@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   artifactShares,
@@ -7,6 +7,7 @@ import {
   auditEvents,
   comments,
   memberships,
+  passwordResets,
   pats,
   sessions,
   shareLinks,
@@ -363,6 +364,138 @@ export async function acceptWorkspaceInvitation(input: {
 export async function revokeSession(token: string): Promise<void> {
   const db = getDb();
   await db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)));
+}
+
+export async function updateUserPassword(input: {
+  userId: string;
+  passwordHash: string;
+  keepTokenHash?: string;
+  workspaceId?: string;
+  actorId?: string;
+}): Promise<void> {
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash: input.passwordHash }).where(eq(users.id, input.userId));
+    if (input.keepTokenHash) {
+      await tx
+        .delete(sessions)
+        .where(and(eq(sessions.userId, input.userId), ne(sessions.tokenHash, input.keepTokenHash)));
+    } else {
+      await tx.delete(sessions).where(eq(sessions.userId, input.userId));
+    }
+    if (input.workspaceId) {
+      await tx.insert(auditEvents).values({
+        workspaceId: input.workspaceId,
+        actorId: input.actorId ?? input.userId,
+        actorType: "user",
+        action: "user.password_changed",
+        resourceType: "user",
+        resourceId: input.userId,
+      });
+    }
+  });
+}
+
+export async function createPasswordReset(input: {
+  userId: string;
+  createdBy: string;
+  workspaceId: string;
+}): Promise<{ token: string; id: string; expiresAt: Date }> {
+  const db = getDb();
+  const token = randomToken("ha_reset_");
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  return db.transaction(async (tx) => {
+    await tx
+      .delete(passwordResets)
+      .where(and(eq(passwordResets.userId, input.userId), isNull(passwordResets.usedAt)));
+    const [row] = await tx
+      .insert(passwordResets)
+      .values({
+        userId: input.userId,
+        tokenHash: sha256(token),
+        createdBy: input.createdBy,
+        expiresAt,
+      })
+      .returning();
+    await tx.insert(auditEvents).values({
+      workspaceId: input.workspaceId,
+      actorId: input.createdBy,
+      actorType: "user",
+      action: "user.password_reset_issued",
+      resourceType: "user",
+      resourceId: input.userId,
+      metadata: { resetId: row.id },
+    });
+    return { token, id: row.id, expiresAt };
+  });
+}
+
+export async function findPasswordReset(token: string) {
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: passwordResets.id,
+      expiresAt: passwordResets.expiresAt,
+      email: users.email,
+      displayName: users.displayName,
+    })
+    .from(passwordResets)
+    .innerJoin(users, eq(passwordResets.userId, users.id))
+    .where(
+      and(
+        eq(passwordResets.tokenHash, sha256(token)),
+        isNull(passwordResets.usedAt),
+        sql`${passwordResets.expiresAt} > now()`,
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function consumePasswordReset(input: {
+  token: string;
+  passwordHash: string;
+}): Promise<User> {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ reset: passwordResets, user: users })
+      .from(passwordResets)
+      .innerJoin(users, eq(passwordResets.userId, users.id))
+      .where(eq(passwordResets.tokenHash, sha256(input.token)))
+      .for("update")
+      .limit(1);
+    const row = rows[0];
+    if (!row || row.reset.usedAt || row.reset.expiresAt <= new Date()) {
+      throw new NotFoundError("Password reset link is invalid or expired");
+    }
+    const now = new Date();
+    await tx.update(users).set({ passwordHash: input.passwordHash }).where(eq(users.id, row.user.id));
+    await tx
+      .update(passwordResets)
+      .set({ usedAt: now })
+      .where(eq(passwordResets.id, row.reset.id));
+    await tx
+      .delete(passwordResets)
+      .where(and(eq(passwordResets.userId, row.user.id), isNull(passwordResets.usedAt)));
+    await tx.delete(sessions).where(eq(sessions.userId, row.user.id));
+    const membership = await tx
+      .select({ workspaceId: memberships.workspaceId })
+      .from(memberships)
+      .where(eq(memberships.userId, row.user.id))
+      .limit(1);
+    if (membership[0]) {
+      await tx.insert(auditEvents).values({
+        workspaceId: membership[0].workspaceId,
+        actorId: row.user.id,
+        actorType: "user",
+        action: "user.password_reset_completed",
+        resourceType: "user",
+        resourceId: row.user.id,
+      });
+    }
+    return row.user;
+  });
 }
 
 export async function createPat(input: {

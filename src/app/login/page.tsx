@@ -5,8 +5,8 @@ import { optionalSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; reset?: string }> }) {
+  const { next, reset } = await searchParams;
   const session = await optionalSession();
   if (session) redirect(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
 
@@ -20,6 +20,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <span className="kicker" style={{ display: "block" }}>Welcome back</span>
         <h1 style={{ fontSize: "2.2rem" }}>Sign in.</h1>
         <p className="lede" style={{ fontSize: "0.92rem" }}>Your artifacts and agent tokens are waiting.</p>
+        {reset ? (
+          <div className="success" style={{ marginBottom: 14 }}>
+            Password updated. Sign in with your new password.
+          </div>
+        ) : null}
         <AuthForm mode="login" next={next} />
       </div>
     </main>

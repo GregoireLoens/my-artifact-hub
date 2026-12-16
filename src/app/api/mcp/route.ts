@@ -272,7 +272,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const limit = checkRateLimit(`mcp:${auth.user.id}`, 600, 60 * 1000);
+  const limit = await checkRateLimit(`mcp:${auth.user.id}`, 600, 60 * 1000);
   if (!limit.ok) return rateLimitResponse(limit);
 
   let body: RpcRequest;

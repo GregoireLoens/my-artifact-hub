@@ -47,7 +47,7 @@ export async function POST(request: Request, context: Context) {
     if (!membership || !["owner", "admin"].includes(membership.role)) {
       return NextResponse.json({ error: { code: "forbidden" } }, { status: 403 });
     }
-    const limit = checkRateLimit(`invites:${user.id}`, 30, 60 * 60 * 1000);
+    const limit = await checkRateLimit(`invites:${user.id}`, 30, 60 * 60 * 1000);
     if (!limit.ok) return rateLimitResponse(limit);
     const body = schema.parse(await request.json());
     const invitation = await createWorkspaceInvitation({

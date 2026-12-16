@@ -89,6 +89,33 @@ export const sessions = pgTable(
   (table) => [uniqueIndex("sessions_token_hash_unique").on(table.tokenHash)],
 );
 
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+});
+
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("password_resets_token_hash_unique").on(table.tokenHash),
+    index("password_resets_user_idx").on(table.userId),
+  ],
+);
+
 export const pats = pgTable(
   "pats",
   {
@@ -188,6 +215,15 @@ export const artifactShares = pgTable(
     index("artifact_shares_user_idx").on(table.userId),
   ],
 );
+
+export const collabDocuments = pgTable("collab_documents", {
+  artifactId: uuid("artifact_id")
+    .primaryKey()
+    .references(() => artifacts.id, { onDelete: "cascade" }),
+  state: text("state").notNull(),
+  baseVersion: integer("base_version").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const comments = pgTable(
   "comments",

@@ -6,7 +6,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MarkdownView } from "@/components/MarkdownView";
-import { SlideEditor } from "@/components/SlideEditor";
+import { CollabSlidesEditor } from "@/components/CollabSlidesEditor";
 import { CollabMarkdownEditor } from "@/components/CollabMarkdownEditor";
 
 type Slide = { title: string; body: string };
@@ -40,6 +40,7 @@ export function ArtifactEditor({
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
+  const [autosaved, setAutosaved] = useState<number | null>(null);
 
   function content() {
     if (type === "html") return { kind: "html", html };
@@ -47,11 +48,17 @@ export function ArtifactEditor({
     return { kind: type, markdown };
   }
 
+  function handleAutosaved(nextVersion: number) {
+    setVersion(nextVersion);
+    setAutosaved(nextVersion);
+  }
+
   async function save() {
     setBusy(true);
     setError(null);
     setConflict(null);
     setSaved(false);
+    setAutosaved(null);
     try {
       const response = await apiFetch(`/api/artifacts/${artifactId}`, {
         method: "PATCH",
@@ -117,6 +124,9 @@ export function ArtifactEditor({
         </div>
       ) : null}
       {saved ? <div className="success">Saved as version {version}.</div> : null}
+      {!saved && autosaved ? (
+        <div className="success">Autosaved as version {autosaved}.</div>
+      ) : null}
 
       <div className="field">
         <label htmlFor="artifact-title">Title</label>
@@ -153,7 +163,14 @@ export function ArtifactEditor({
         </div>
       ) : type === "slides" ? (
         <div className="editor-layout">
-          <SlideEditor initial={slides} onChange={setSlides} />
+          <div className="editor-pane">
+            <CollabSlidesEditor
+              artifactId={artifactId}
+              initialValue={slides}
+              onChange={setSlides}
+              onAutosaved={handleAutosaved}
+            />
+          </div>
           <div className="preview-pane" style={{ padding: 20 }}>
             <p className="kicker">Preview</p>
             {slides.map((slide, index) => (
@@ -172,6 +189,7 @@ export function ArtifactEditor({
               artifactId={artifactId}
               initialValue={markdown}
               onChange={setMarkdown}
+              onAutosaved={handleAutosaved}
             />
           </div>
           <div className="preview-pane">

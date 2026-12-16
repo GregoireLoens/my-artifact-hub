@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
     assertCsrf(request);
-    const limit = checkRateLimit(`register:${getClientKey(request)}`, 30, 60 * 60 * 1000);
+    const limit = await checkRateLimit(`register:${getClientKey(request)}`, 30, 60 * 60 * 1000);
     if (!limit.ok) return rateLimitResponse(limit);
     const body = schema.parse(await request.json());
     const { user, workspace } = await createUser({

@@ -29,8 +29,10 @@ Le projet compile, passe le typecheck, les tests unitaires et un test de fumée 
 - [x] Invitations par email avec lien à copier, expiration 7 jours.
 - [x] Rôles owner/admin/member et contrôle des modifications.
 - [x] Déconnexion et révocation de session.
+- [x] Changement de mot de passe connecté (vérifie l’ancien, révoque les autres sessions).
+- [x] Liens de réinitialisation de mot de passe à usage unique (1 h) générés par un administrateur d’instance.
 - [x] Protection CSRF double-submit sur les mutations navigateur et vérification d’origine.
-- [x] Rate limiting en mémoire (login, inscription, OAuth, MCP, commentaires, partages, invitations).
+- [x] Rate limiting distribué en PostgreSQL (login, inscription, OAuth, MCP, commentaires, partages, invitations, mots de passe).
 - [x] En-têtes de sécurité (nosniff, frame deny, referrer policy, permissions policy, COOP, HSTS en HTTPS).
 
 ### Artefacts
@@ -88,10 +90,12 @@ Le projet compile, passe le typecheck, les tests unitaires et un test de fumée 
 - [x] Rafraîchissement périodique côté client.
 - [x] Versionnement optimiste.
 - [x] Collaboration live Docs/Markdown via Yjs + WebSocket.
+- [x] Collaboration live Slides via Yjs (ajout, édition, suppression, réordonnancement).
 - [x] Présence du nombre d’éditeurs dans la salle.
-- [ ] Collaboration live Slides.
+- [x] Persistance de l’état Yjs en PostgreSQL (`collab_documents`) et reprise de session.
+- [x] Autosave collaboratif par versions après pause ou déconnexion du dernier éditeur.
 - [ ] Mentions, notifications, fils imbriqués et réouverture des commentaires.
-- [ ] Sauvegarde automatique de la session live (sauvegarde explicite en V1).
+- [ ] Curseurs et sélections distants.
 
 ### Exploitation
 
@@ -138,15 +142,16 @@ Tests manuels complémentaires :
 
 ## 4. Limites connues
 
-- **Collaboration live limitée aux Docs/Markdown** ; Slides reste en sauvegarde versionnée.
-- **Pas d’autosave live** : les modifications live sont dans la salle Yjs jusqu’à « Save version ».
+- **Collaboration live Docs/Markdown et Slides** ; autosave par versions après une courte pause ou à la déconnexion, avec état Yjs persisté en PostgreSQL.
+- **Autosave** : pas de version à chaque frappe ; regroupement par debounce (`COLLAB_AUTOSAVE_MS`).
 - **Commentaires** : ancrage texte/slide/page et résolution disponibles ; pas encore de mentions, notifications ni réouverture.
 - **Rôles** : droits fins par artefact disponibles ; pas encore de groupes, dossiers partagés ni transfert de propriété.
 - **OAuth MCP** : DCR activé par défaut, désactivable via `OAUTH_DCR_ENABLED=false` ou protégeable via `OAUTH_DCR_TOKEN`.
 - **Pas de Sheets/Data/Whiteboards** : V1.1.
 - **Pas de connecteurs MCP entrants** ni d’IA d’artefact.
-- **Rate limiting en mémoire par instance** ; pas encore de stockage distribué ni de politique anti-abus complète.
-- **Pas de vérification d’email** ni de récupération de mot de passe ni de MFA.
+- **Rate limiting distribué en PostgreSQL** ; nettoyage opportuniste des fenêtres expirées, pas encore de politique anti-abus complète.
+- **Pas de vérification d’email ni de MFA** (hors périmètre actuel).
+- **Réinitialisation de mot de passe** : changement connecté + lien admin à usage unique ; pas d’envoi SMTP/email.
 - **CSRF** : cookie double-submit + vérification d’origine sur les mutations navigateur.
 - **Tests E2E Playwright** : parcours principaux couverts (5 tests) ; couverture exhaustive à compléter.
 - **Docker Compose** dépend du plugin Compose de l’hôte ; `docker run` est documenté.
@@ -171,8 +176,8 @@ Le slice est volontairement un **monolithe modulaire**. Les frontières de servi
 
 ## 6. Prochaine étape
 
-1. **Collaboration** : autosave live et collaboration Slides.
-2. **Sécurité** : vérification email, reset mot de passe, MFA, audit étendu, rate limiting distribué.
-3. **Commentaires** : mentions, notifications, réouverture.
-4. **Droits** : groupes, dossiers partagés, transfert de propriété.
+1. **Collaboration** : curseurs/sélections distants, reconnexion automatique avec reprise.
+2. **Commentaires** : mentions, notifications, réouverture.
+3. **Droits** : groupes, dossiers partagés, transfert de propriété.
+4. **Exploitation** : stockage S3/uploads, sauvegardes, audit étendu.
 5. **V1.1** : Sheets, Data, Whiteboards.

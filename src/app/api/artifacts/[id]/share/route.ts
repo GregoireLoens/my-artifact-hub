@@ -40,7 +40,7 @@ export async function POST(request: Request, context: Context) {
       artifactId: id,
       permission: "manage",
     });
-    const limit = checkRateLimit(`share:${user.id}`, 60, 60 * 60 * 1000);
+    const limit = await checkRateLimit(`share:${user.id}`, 60, 60 * 60 * 1000);
     if (!limit.ok) return rateLimitResponse(limit);
     const body = await request.json().catch(() => ({}));
     const versionMode = body?.versionMode === "snapshot" ? "snapshot" : "live";

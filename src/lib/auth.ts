@@ -74,6 +74,16 @@ export async function optionalSession() {
   return currentSession();
 }
 
+export function sessionTokenFromRequest(request: Request): string | null {
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  const token = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE}=`))
+    ?.slice(SESSION_COOKIE.length + 1);
+  return token ? decodeURIComponent(token) : null;
+}
+
 export async function sessionFromRequest(request: Request) {
   const authorization = request.headers.get("authorization");
   if (authorization?.startsWith("Bearer ")) {
@@ -82,18 +92,14 @@ export async function sessionFromRequest(request: Request) {
   }
 
   const cookieHeader = request.headers.get("cookie") ?? "";
-  const token = cookieHeader
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${SESSION_COOKIE}=`))
-    ?.slice(SESSION_COOKIE.length + 1);
+  const token = sessionTokenFromRequest(request);
   if (!token) return null;
   const workspaceId = cookieHeader
     .split(";")
     .map((part) => part.trim())
     .find((part) => part.startsWith(`${WORKSPACE_COOKIE}=`))
     ?.slice(WORKSPACE_COOKIE.length + 1);
-  return getSessionUser(decodeURIComponent(token), workspaceId ? decodeURIComponent(workspaceId) : undefined);
+  return getSessionUser(token, workspaceId ? decodeURIComponent(workspaceId) : undefined);
 }
 
 export function assertSameOrigin(request: Request): void {

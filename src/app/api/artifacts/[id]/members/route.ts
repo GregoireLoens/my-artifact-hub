@@ -46,7 +46,7 @@ export async function POST(request: Request, context: Context) {
       artifactId: id,
       permission: "manage",
     });
-    const limit = checkRateLimit(`artifact-members:${user.id}`, 120, 60 * 60 * 1000);
+    const limit = await checkRateLimit(`artifact-members:${user.id}`, 120, 60 * 60 * 1000);
     if (!limit.ok) return rateLimitResponse(limit);
     const body = schema.parse(await request.json());
     const share = await shareArtifactWithMember({

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { PatPanel } from "@/components/PatPanel";
 import { OAuthConnectionsPanel } from "@/components/OAuthConnectionsPanel";
+import { PasswordPanel } from "@/components/PasswordPanel";
 import { requireSession } from "@/lib/auth";
 import { listPats } from "@/lib/repository";
 import { listOAuthConnections } from "@/lib/oauth";
@@ -34,6 +35,9 @@ export default async function SettingsPage() {
               revokedAt: token.revokedAt?.toISOString() ?? null,
             }))}
           />
+          <div style={{ marginTop: 18 }}>
+            <PasswordPanel />
+          </div>
           <div style={{ marginTop: 18 }}>
             <OAuthConnectionsPanel
               initialConnections={connections.map((connection) => ({

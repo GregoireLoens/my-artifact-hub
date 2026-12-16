@@ -20,7 +20,9 @@ Home Artifact reproduit les capacités de Claude Artifacts dans une architecture
 - artefacts HTML, Markdown, Docs et Slides ;
 - versions, conflits de version, restauration et suppression logique ;
 - commentaires ancrés (sélection de texte, slide, page) avec résolution ;
-- collaboration live Docs/Markdown via Yjs + WebSocket ;
+- changement de mot de passe connecté et liens de réinitialisation à usage unique générés par l’administrateur ;
+- collaboration live Docs/Markdown **et Slides** via Yjs + WebSocket ;
+- autosave collaboratif : état Yjs persisté en PostgreSQL et versions créées après une courte pause ou à la déconnexion ;
 - liens publics non listés, révocables et `noindex` ;
 - viewer public sans compte ;
 - HTML sandboxé sans cookie ni accès parent ;
@@ -28,7 +30,7 @@ Home Artifact reproduit les capacités de Claude Artifacts dans une architecture
 - outils MCP : `artifact_create`, `artifact_list`, `artifact_get`, `artifact_update`, `artifact_versions_list`, `artifact_publish`, `artifact_comment_list`, `artifact_comment_create` ;
 - l’upload de fichiers n’est pas encore disponible (les artefacts sont créés via texte/HTML/Markdown/JSON) ;
 - vue d’administration minimale ;
-- protection CSRF (cookie double-submit + en-tête), vérification d’origine, rate limiting en mémoire et en-têtes de sécurité ;
+- protection CSRF (cookie double-submit + en-tête), vérification d’origine, rate limiting distribué en PostgreSQL et en-têtes de sécurité ;
 - DCR OAuth désactivable ou protégé par token ;
 - Docker, migrations, healthcheck, smoke test MCP, CI GitHub Actions et tests E2E Playwright.
 
@@ -249,6 +251,8 @@ Pour un déploiement HTTPS, configurez un reverse proxy WebSocket et définissez
 | `PUBLIC_BASE_URL` | Oui | URL publique exacte de l’application ; détermine l’origine OAuth, les liens de partage et le flag `Secure` des cookies. |
 | `NODE_ENV` | Non | `development` ou `production`. |
 | `COLLAB_PORT` | Non | Port WebSocket, `1234` par défaut. |
+| `COLLAB_AUTOSAVE_MS` | Non | Délai d’inactivité avant l’autosave d’une version, `2500` ms par défaut. |
+| `COLLAB_PERSIST_MS` | Non | Délai de persistance de l’état Yjs, `400` ms par défaut. |
 | `NEXT_PUBLIC_COLLAB_URL` | Non | URL WebSocket explicite, utile derrière un reverse proxy TLS. |
 | `PORT` | Non | Port Next.js si vous adaptez le démarrage. |
 | `OAUTH_DCR_ENABLED` | Non | Mettre `false` pour désactiver l’enregistrement dynamique de clients OAuth en production. |
@@ -270,7 +274,7 @@ Tests E2E Playwright (l’application et le serveur de collaboration doivent êt
 pnpm test:e2e
 ```
 
-Ils couvrent l’inscription, la création/édition/publication d’un artefact, la collaboration live, OAuth + MCP, la protection CSRF, l’invitation d’un membre et la matrice Viewer/Commenter/Editor avec commentaire ancré.
+Ils couvrent l’inscription, la création/édition/publication d’un artefact, la collaboration live Docs et Slides avec autosave, OAuth + MCP, la protection CSRF, le rate limiting PostgreSQL, le changement/réinitialisation de mot de passe, l’invitation d’un membre et la matrice Viewer/Commenter/Editor avec commentaire ancré.
 
 Test de fumée MCP :
 
@@ -347,16 +351,17 @@ lsof -i :1234
 
 ### Accès administrateur
 
-Le premier compte créé est administrateur d’instance. Le lien **Admin** apparaît dans la navigation et donne les compteurs utilisateurs/workspaces/artefacts. Les politiques avancées restent à ajouter.
+Le premier compte créé est administrateur d’instance. Le lien **Admin** apparaît dans la navigation et donne les compteurs utilisateurs/workspaces/artefacts ainsi que la génération de liens de réinitialisation de mot de passe. Les politiques avancées restent à ajouter.
 
 ## Limites de l’alpha
 
 - OAuth DCR reste activé par défaut ; désactivez-le ou protégez-le par token avant une exposition publique.
-- Pas de vérification d’email, de réinitialisation de mot de passe ni de MFA.
-- Le rate limiting est en mémoire par instance (non distribué) ; pas encore de politique anti-abus complète.
+- Pas de vérification d’email ni de MFA (hors périmètre actuel).
+- Réinitialisation de mot de passe : changement connecté dans les réglages + lien à usage unique (1 h) généré par un administrateur d’instance. Aucun email/SMTP n’est configuré ; le lien doit être transmis hors bande.
+- Le rate limiting est stocké dans PostgreSQL et partagé entre instances ; le nettoyage des vieilles fenêtres est opportuniste.
 - La protection CSRF est un cookie double-submit ; les clients Bearer (MCP) en sont exclus car non ambiants.
 - Le contenu est stocké dans PostgreSQL en JSONB ; le stockage objet S3 est une cible de déploiement.
-- Collaboration live limitée aux Docs/Markdown ; Slides reste en sauvegarde versionnée.
+- Collaboration live Docs/Markdown et Slides avec autosave par versions ; pas encore d’autosave par frappe (débounce après pause) ni de curseurs distants.
 - Commentaires ancrés sur texte, slide ou page ; pas encore de mentions, notifications, fils imbriqués ni réouverture.
 - ACL par artefact disponibles ; pas encore de groupes, dossiers partagés ni transfert de propriété.
 - Tests E2E limités aux parcours principaux ; couverture exhaustive et tests de charge à venir.

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createDoc, registerUser } from "./helpers";
+import { createDoc, registerUser, testContextOptions } from "./helpers";
 
 test("register, create a doc, edit, save, share publicly and comment", async ({ page, browser }) => {
   await registerUser(page);
@@ -23,7 +23,7 @@ test("register, create a doc, edit, save, share publicly and comment", async ({ 
   const shareUrl = await shareInput.inputValue();
   expect(shareUrl).toContain("/s/");
 
-  const publicContext = await browser.newContext();
+  const publicContext = await browser.newContext(testContextOptions);
   const publicPage = await publicContext.newPage();
   const response = await publicPage.goto(shareUrl);
   expect(response?.status()).toBe(200);
